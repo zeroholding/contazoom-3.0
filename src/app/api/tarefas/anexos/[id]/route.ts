@@ -15,7 +15,7 @@ import { readFile, stat, unlink } from "fs/promises";
 import prisma from "@/lib/prisma";
 import { PAPEL, requireInterno } from "@/lib/api-guard";
 import { ACAO_LOG } from "@/lib/tarefa-etapas";
-import { contentDisposition, ehImagem } from "@/lib/tarefa-anexo";
+import { contentDisposition, ehImagem, MIME_CERTIFICADO_DIGITAL } from "@/lib/tarefa-anexo";
 import { caminhoDoAnexo } from "@/lib/tarefa-anexo-disco";
 
 export const runtime = "nodejs";
@@ -94,7 +94,7 @@ export async function GET(req: NextRequest, { params }: Params) {
         "X-Content-Type-Options": "nosniff",
         // Privado e curto: é documento de cliente, não pode ficar em cache
         // compartilhado, e o operador que reabre a tela em seguida aproveita.
-        "Cache-Control": "private, max-age=60",
+        "Cache-Control": anexo.tipoMime === MIME_CERTIFICADO_DIGITAL ? "private, no-store" : "private, max-age=60",
       },
     });
   } catch (e) {

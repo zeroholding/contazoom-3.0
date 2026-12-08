@@ -29,14 +29,14 @@ import { Aviso } from "./Base";
 import Icone from "./Icone";
 import { dataHora } from "./formato";
 import {
-  ACCEPT_ANEXO,
   ANEXOS_MAXIMO_POR_TAREFA,
-  EXTENSOES_ACEITAS,
   TAMANHO_MAXIMO_BYTES,
   ehImagem,
+  extensoesAceitas,
   iconeDoAnexo,
   tamanhoLegivel,
   validarTipo,
+  type EscopoAnexo,
 } from "@/lib/tarefa-anexo";
 
 /* -------------------------------------------------------------------------- */
@@ -129,7 +129,7 @@ export async function enviarAnexosPendentes(
  * a pessoa saber que o arquivo não serve ANTES de esperar o upload de 40 MB
  * terminar para receber 413.
  */
-function conferirArquivo(arquivo: File): string | null {
+function conferirArquivo(arquivo: File, escopo: EscopoAnexo): string | null {
   if (arquivo.size <= 0) {
     return `"${arquivo.name}" está vazio.`;
   }
@@ -138,7 +138,7 @@ function conferirArquivo(arquivo: File): string | null {
       arquivo.size
     )} e o limite é ${tamanhoLegivel(TAMANHO_MAXIMO_BYTES)}.`;
   }
-  const tipo = validarTipo(arquivo.type, arquivo.name);
+  const tipo = validarTipo(arquivo.type, arquivo.name, escopo);
   if (!tipo.ok) return `"${arquivo.name}": ${tipo.erro}`;
   return null;
 }
@@ -202,12 +202,15 @@ function AreaSelecao({
   desabilitado,
   ocupado,
   ajuda,
+  escopo,
 }: {
   onArquivos: (arquivos: File[]) => void;
   desabilitado: boolean;
   ocupado: boolean;
   ajuda: string;
+  escopo: EscopoAnexo;
 }) {
+  const extensoes = extensoesAceitas(escopo);
   const entrada = useRef<HTMLInputElement>(null);
   const [arrastando, setArrastando] = useState(false);
 
@@ -248,7 +251,7 @@ function AreaSelecao({
         ref={entrada}
         type="file"
         multiple
-        accept={ACCEPT_ANEXO}
+        accept={extensoes.join(",")}
         className="hidden"
         disabled={desabilitado}
         onChange={(evento) => {
@@ -280,7 +283,7 @@ function AreaSelecao({
       </p>
       <p className="mt-1 text-xs leading-5 text-[#9AA1AC]">
         Até {tamanhoLegivel(TAMANHO_MAXIMO_BYTES)} por arquivo ·{" "}
-        {EXTENSOES_ACEITAS.join(" ")}
+        {extensoes.join(" ")}
       </p>
     </div>
   );
@@ -294,10 +297,12 @@ export function AnexosEmEspera({
   arquivos,
   onMudar,
   desabilitado = false,
+  escopo = "apuracao",
 }: {
   arquivos: File[];
   onMudar: (arquivos: File[]) => void;
   desabilitado?: boolean;
+  escopo?: EscopoAnexo;
 }) {
   const [erro, setErro] = useState("");
 
@@ -309,7 +314,7 @@ export function AnexosEmEspera({
       const aceitos: File[] = [];
 
       for (const arquivo of novos) {
-        const problema = conferirArquivo(arquivo);
+        const problema = conferirArquivo(arquivo, escopo);
         if (problema) {
           problemas.push(problema);
           continue;
@@ -339,7 +344,7 @@ export function AnexosEmEspera({
       if (aceitos.length > 0) onMudar([...arquivos, ...aceitos]);
       if (problemas.length > 0) setErro(problemas.join(" "));
     },
-    [arquivos, onMudar]
+    [arquivos, escopo, onMudar]
   );
 
   const remover = useCallback(
@@ -357,6 +362,7 @@ export function AnexosEmEspera({
       {erro && <Aviso tom="atencao" mensagem={erro} onFechar={() => setErro("")} />}
 
       <AreaSelecao
+        escopo={escopo}
         onArquivos={acrescentar}
         desabilitado={desabilitado || cheio}
         ocupado={false}
@@ -366,7 +372,7 @@ export function AnexosEmEspera({
       {arquivos.length > 0 && (
         <ul className="space-y-2">
           {arquivos.map((arquivo, indice) => {
-            const tipo = validarTipo(arquivo.type, arquivo.name);
+            const tipo = validarTipo(arquivo.type, arquivo.name, escopo);
             const mime = tipo.ok ? tipo.tipoMime : arquivo.type;
             return (
               <LinhaArquivo
@@ -437,6 +443,7 @@ export function AnexosDaTarefa({
   const [enviando, setEnviando] = useState(false);
   const [removendo, setRemovendo] = useState<string | null>(null);
   const [recargaLocal, setRecargaLocal] = useState(0);
+  const escopo = alvo.processoId ? "legalizacao" : "apuracao";
 
   const consulta = alvo.apuracaoId
     ? `?apuracaoId=${encodeURIComponent(alvo.apuracaoId)}`
@@ -489,7 +496,7 @@ export function AnexosDaTarefa({
       const problemas: string[] = [];
       const aceitos: File[] = [];
       for (const arquivo of arquivos) {
-        const problema = conferirArquivo(arquivo);
+        const problema = conferirArquivo(arquivo, escopo);
         if (problema) problemas.push(problema);
         else aceitos.push(arquivo);
       }
@@ -510,7 +517,7 @@ export function AnexosDaTarefa({
       if (todos.length > 0) setErro(todos.join(" "));
       if (resultado.enviados > 0) setRecargaLocal((n) => n + 1);
     },
-    [alvo]
+    [alvo, escopo]
   );
 
   const remover = useCallback(
@@ -548,6 +555,7 @@ export function AnexosDaTarefa({
 
       {podeEnviar && (
         <AreaSelecao
+          escopo={escopo}
           onArquivos={enviar}
           desabilitado={enviando || cheio}
           ocupado={enviando}

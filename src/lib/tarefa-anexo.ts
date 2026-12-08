@@ -90,13 +90,23 @@ const TIPOS_ACEITOS: Record<string, string[]> = {
   "application/zip": [".zip"],
 };
 
+export type EscopoAnexo = "apuracao" | "legalizacao";
+export const MIME_CERTIFICADO_DIGITAL = "application/pkcs12";
+const EXTENSOES_CERTIFICADO = [".pfx", ".p12"];
+const MIMES_CERTIFICADO = [MIME_CERTIFICADO_DIGITAL, "application/x-pkcs12", "application/pfx", "application/x-pfx"];
+
 /** Extensões aceitas, para o `accept` do seletor de arquivo e para o fallback. */
 export const EXTENSOES_ACEITAS: string[] = [
   ...new Set(Object.values(TIPOS_ACEITOS).flat()),
 ].sort();
 
-/** Valor pronto para o atributo `accept` do `<input type="file">`. */
 export const ACCEPT_ANEXO = EXTENSOES_ACEITAS.join(",");
+
+export function extensoesAceitas(escopo: EscopoAnexo): string[] {
+  return escopo === "legalizacao"
+    ? [...EXTENSOES_ACEITAS, ...EXTENSOES_CERTIFICADO].sort()
+    : EXTENSOES_ACEITAS;
+}
 
 /** Extensão do nome, em minúsculas e com o ponto. `""` quando não tem. */
 export function extensaoDe(nome: string): string {
@@ -119,10 +129,33 @@ export type ResultadoTipo =
  */
 export function validarTipo(
   tipoInformado: string,
-  nomeArquivo: string
+  nomeArquivo: string,
+  escopo: EscopoAnexo = "apuracao"
 ): ResultadoTipo {
   const extensao = extensaoDe(nomeArquivo);
   const mime = (tipoInformado || "").toLowerCase().split(";")[0].trim();
+
+  if (escopo === "legalizacao") {
+    if (EXTENSOES_CERTIFICADO.includes(extensao) &&
+        (!mime || mime === "application/octet-stream" || MIMES_CERTIFICADO.includes(mime))) {
+      return { ok: true, tipoMime: MIME_CERTIFICADO_DIGITAL };
+    }
+    if (extensao === ".xml" && mime === "text/plain") {
+      return { ok: true, tipoMime: "application/xml" };
+    }
+    if (extensao === ".zip" && mime === "application/x-zip-compressed") {
+      return { ok: true, tipoMime: "application/zip" };
+    }
+  }
+
+  if (MIMES_CERTIFICADO.includes(mime) || EXTENSOES_CERTIFICADO.includes(extensao)) {
+    return {
+      ok: false,
+      erro: escopo === "legalizacao"
+        ? "Envie o certificado digital no formato original .pfx ou .p12."
+        : "Certificados .pfx e .p12 podem ser anexados nos cards de Legalização.",
+    };
+  }
 
   const extensoesDoMime = TIPOS_ACEITOS[mime];
   if (extensoesDoMime) {
@@ -147,7 +180,7 @@ export function validarTipo(
 
   return {
     ok: false,
-    erro: `Tipo de arquivo não aceito. Envie um destes: ${EXTENSOES_ACEITAS.join(
+    erro: `Tipo de arquivo não aceito. Envie um destes: ${extensoesAceitas(escopo).join(
       " "
     )}.`,
   };

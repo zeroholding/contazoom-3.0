@@ -1187,6 +1187,7 @@ function Conteudo() {
             descricao="Formulário preenchido, documento do sócio, comprovante de endereço. Eles são enviados assim que o processo for aberto."
           >
             <AnexosEmEspera
+              escopo="legalizacao"
               arquivos={anexosNovos}
               onMudar={setAnexosNovos}
               desabilitado={enviandoNovo}

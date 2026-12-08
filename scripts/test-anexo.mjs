@@ -14,13 +14,14 @@
 
 import assert from "node:assert/strict";
 import {
-  ACCEPT_ANEXO,
   ANEXOS_MAXIMO_POR_TAREFA,
   EXTENSOES_ACEITAS,
+  MIME_CERTIFICADO_DIGITAL,
   TAMANHO_MAXIMO_BYTES,
   contentDisposition,
   ehImagem,
   extensaoDe,
+  extensoesAceitas,
   iconeDoAnexo,
   nomeDeArquivoSeguro,
   nomeParaDisco,
@@ -46,8 +47,10 @@ function conferirOk(descricao, condicao) {
 
 conferir("limite de 20 MB", TAMANHO_MAXIMO_BYTES, 20 * 1024 * 1024);
 conferir("teto por tarefa", ANEXOS_MAXIMO_POR_TAREFA, 30);
-conferirOk("accept não está vazio", ACCEPT_ANEXO.length > 0);
-conferirOk("accept casa com a lista", ACCEPT_ANEXO === EXTENSOES_ACEITAS.join(","));
+conferir("formatos da apuração", extensoesAceitas("apuracao"), EXTENSOES_ACEITAS);
+for (const extensao of [".xml", ".zip", ".pfx", ".p12"]) {
+  conferirOk(`seletor de legalização aceita ${extensao}`, extensoesAceitas("legalizacao").includes(extensao));
+}
 
 /* ------------------------------- Extensão -------------------------------- */
 
@@ -116,6 +119,31 @@ conferir("MIME vazio com .pdf", validarTipo("", "contrato.pdf"), {
   ok: true,
   tipoMime: "application/pdf",
 });
+
+for (const [mime, nome] of [
+  ["application/x-pkcs12", "certificado.PFX"],
+  ["application/pkcs12", "certificado.p12"],
+  ["application/octet-stream", "certificado.pfx"],
+  ["", "certificado.pfx"],
+]) {
+  conferir(`certificado na legalização (${mime})`, validarTipo(mime, nome, "legalizacao"), {
+    ok: true,
+    tipoMime: MIME_CERTIFICADO_DIGITAL,
+  });
+  conferir(`certificado limitado à legalização (${mime})`, validarTipo(mime, nome).ok, false);
+}
+conferir("MIME de certificado sem extensão", validarTipo(MIME_CERTIFICADO_DIGITAL, "certificado", "legalizacao").ok, false);
+conferir("MIME de certificado com extensão divergente", validarTipo(MIME_CERTIFICADO_DIGITAL, "certificado.pdf", "legalizacao").ok, false);
+conferir("executável renomeado para PFX", validarTipo("application/x-msdownload", "certificado.pfx", "legalizacao").ok, false);
+conferir("XML de navegador que envia texto simples", validarTipo("text/plain", "nota.xml", "legalizacao"), {
+  ok: true,
+  tipoMime: "application/xml",
+});
+conferir("ZIP do Windows", validarTipo("application/x-zip-compressed", "documentos.zip", "legalizacao"), {
+  ok: true,
+  tipoMime: "application/zip",
+});
+conferir("HTML continua recusado na legalização", validarTipo("text/html", "pagina.html", "legalizacao").ok, false);
 
 /* ----------------------------- Tipo: recusa ------------------------------ */
 

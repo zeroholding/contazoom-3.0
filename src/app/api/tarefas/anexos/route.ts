@@ -25,6 +25,7 @@ import { ACAO_LOG } from "@/lib/tarefa-etapas";
 import {
   ANEXOS_MAXIMO_POR_TAREFA,
   TAMANHO_MAXIMO_BYTES,
+  MIME_CERTIFICADO_DIGITAL,
   ehImagem,
   iconeDoAnexo,
   nomeParaDisco,
@@ -229,7 +230,7 @@ export async function POST(req: NextRequest) {
   }
 
   const nomeOriginal = (arquivo.name || "arquivo").slice(0, 255);
-  const tipo = validarTipo(arquivo.type, nomeOriginal);
+  const tipo = validarTipo(arquivo.type, nomeOriginal, alvo.processoId ? "legalizacao" : "apuracao");
   if (!tipo.ok) return erro(tipo.erro, 415, "TIPO_NAO_ACEITO");
 
   const descricao = texto(formulario.get("descricao"));
@@ -262,7 +263,7 @@ export async function POST(req: NextRequest) {
     }
 
     const conteudo = Buffer.from(await arquivo.arrayBuffer());
-    await writeFile(destino, conteudo);
+    await writeFile(destino, conteudo, tipo.tipoMime === MIME_CERTIFICADO_DIGITAL ? { mode: 0o600 } : undefined);
 
     try {
       const criado = await prisma.$transaction(async (tx) => {
