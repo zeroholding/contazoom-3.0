@@ -1,0 +1,21 @@
+ALTER TABLE "processo_legalizacao"
+  DROP CONSTRAINT "processo_legalizacao_tags_alteracao_check",
+  ADD CONSTRAINT "processo_legalizacao_tags_alteracao_check"
+    CHECK (
+      cardinality("tags_alteracao") = 0 OR (
+        "tipo" = 'ALTERACAO_CADASTRAL' AND
+        "tags_alteracao" <@ ARRAY[
+          'RAZAO_SOCIAL', 'NOME_FANTASIA',
+          'CAPITAL_SOCIAL_AUMENTO', 'CAPITAL_SOCIAL_REDUCAO',
+          'ENDERECO_MESMA_UF', 'ENDERECO_OUTRA_UF',
+          'SOCIOS_INGRESSO', 'SOCIOS_RETIRADA', 'SOCIOS_CESSAO_QUOTAS', 'SOCIOS_FALECIMENTO',
+          'ATIVIDADES_OBJETO_SOCIAL', 'ATIVIDADES_CNAE',
+          'ABERTURA_FILIAL', 'ENCERRAMENTO_ALTERACAO_FILIAL',
+          'NATUREZA_JURIDICA_EI_LTDA', 'NATUREZA_JURIDICA_MEI_LTDA',
+          'EXCLUSAO_SOCIO', 'DADOS_CONTATO', 'LIQUIDACAO_BAIXA',
+          'REGULARIZACAO_CNPJ_ECAC', 'REGULARIZACAO_CNPJ_INSCRICAO_ESTADUAL',
+          'CAPITAL_SOCIAL', 'ENDERECO', 'QUADRO_SOCIETARIO',
+          'CNAES', 'NATUREZA_JURIDICA', 'REGULARIZACAO_CNPJ'
+        ]::TEXT[]
+      )
+    );

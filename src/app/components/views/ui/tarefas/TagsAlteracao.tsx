@@ -1,6 +1,8 @@
 import {
   OPCOES_TAGS_ALTERACAO,
   TAGS_ALTERACAO,
+  ehTagAnterior,
+  lerTagsAlteracao,
   type TagAlteracao,
 } from "@/lib/legalizacao-tags";
 import Icone from "./Icone";
@@ -16,13 +18,15 @@ export function SelecionarTagsAlteracao({
   desabilitado?: boolean;
   filtro?: boolean;
 }) {
+  const opcoes = [...OPCOES_TAGS_ALTERACAO, ...valor.filter(ehTagAnterior)];
+
   return (
     <fieldset disabled={desabilitado} className="min-w-0">
       <legend className="mb-2 text-sm font-semibold text-gray-700">
         Tags da alteração
       </legend>
       <div className="flex flex-wrap gap-2">
-        {OPCOES_TAGS_ALTERACAO.map((tag) => {
+        {opcoes.map((tag) => {
           const ativa = valor.includes(tag);
           return (
             <label key={tag} className="relative min-w-0 max-w-full">
@@ -30,9 +34,9 @@ export function SelecionarTagsAlteracao({
                 type="checkbox"
                 checked={ativa}
                 onChange={() =>
-                  onChange(OPCOES_TAGS_ALTERACAO.filter((opcao) =>
-                    opcao === tag ? !ativa : valor.includes(opcao)
-                  ))
+                  onChange(ativa
+                    ? valor.filter((opcao) => opcao !== tag)
+                    : lerTagsAlteracao([...valor, tag]) ?? valor)
                 }
                 className="peer sr-only"
               />
