@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownUp, ArrowLeft, Boxes, CalendarDays, ChevronLeft, ChevronRight, Package, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, Boxes, CalendarDays, ChevronLeft, ChevronRight, History, Minus, Package, Plus, RefreshCw, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Cabecalho, MolduraTela } from "@/app/components/views/comum/shell";
@@ -19,7 +19,15 @@ const canais: Record<string, string> = { ML: "Mercado Livre", SP: "Shopee", TT: 
 const tipos: Record<string, string> = { inicial: "Saldo inicial", entrada: "Entrada", saida: "Saída", venda: "Venda" };
 
 type Historico = { movimentos: MovimentoEstoque[]; total: number; porPagina: number };
-type Painel = { tipo: "sku"; id: string } | { tipo: "processar" };
+const ajustes = {
+  inicial: { titulo: "Definir saldo inicial", icone: Plus },
+  entrada: { titulo: "Adicionar estoque", icone: Plus },
+  saida: { titulo: "Remover estoque", icone: Minus },
+} as const;
+
+type AjusteEstoque = keyof typeof ajustes;
+type AcaoSku = AjusteEstoque | "historico";
+type Painel = { tipo: "sku"; id: string; acao: AcaoSku } | { tipo: "processar" };
 
 function inicioPeriodo(hoje: string, dias: number) {
   return new Date(Date.parse(hoje + "T00:00:00Z") - (dias - 1) * 86_400_000).toISOString().slice(0, 10);
@@ -44,20 +52,53 @@ function post<T>(data: object) {
   return api<T>(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 }
 
-function EstoqueDialog({ titulo, onClose, children }: { titulo: string; onClose: () => void; children: ReactNode }) {
+function EstoqueDialog({ titulo, onClose, children, ocupado = false }: {
+  titulo: string; onClose: () => void; children: ReactNode; ocupado?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   return (
     <dialog
       ref={ref} onClose={onClose} aria-labelledby="estoque-dialog-titulo"
+      onCancel={(event) => { if (ocupado) event.preventDefault(); }}
       className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-[46rem] overflow-y-auto rounded-2xl border border-hairline bg-superficie p-0 text-tinta shadow-xl backdrop:bg-slate-900/40"
     >
       <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-hairline bg-superficie px-5 py-3">
         <h2 id="estoque-dialog-titulo" className="min-w-0 break-words font-bold">{titulo}</h2>
-        <button type="button" className={botao} onClick={() => ref.current?.close()} aria-label="Fechar"><X size={17} /></button>
+        <button type="button" className={botao} onClick={() => ref.current?.close()} aria-label="Fechar" disabled={ocupado}><X size={17} /></button>
       </header>
       <div className="space-y-4 p-5">{children}</div>
     </dialog>
+  );
+}
+
+function AcoesSku({ linha, abrir, ocupado }: {
+  linha: LinhaEstoque; abrir: (id: string, acao: AcaoSku) => void; ocupado: boolean;
+}) {
+  const acoes: AjusteEstoque[] = linha.saldo === null ? ["inicial"] : ["entrada", "saida"];
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {acoes.map((acao) => {
+        const { titulo, icone: Icone } = ajustes[acao];
+        const semSaldo = acao === "saida" && (linha.saldo ?? 0) <= 0;
+        return (
+          <button
+            key={acao} type="button" className={botao} aria-label={`${titulo} de ${linha.sku}`}
+            title={semSaldo ? "Sem saldo disponível para remover" : undefined}
+            disabled={ocupado || semSaldo} onClick={() => abrir(linha.id, acao)}
+          >
+            <Icone size={16} aria-hidden />
+            {acao === "entrada" ? "Adicionar" : acao === "saida" ? "Remover" : "Saldo inicial"}
+          </button>
+        );
+      })}
+      <button
+        type="button" className={botao} aria-label={`Histórico de estoque de ${linha.sku}`}
+        title="Histórico de estoque" disabled={ocupado} onClick={() => abrir(linha.id, "historico")}
+      >
+        <History size={16} aria-hidden />
+      </button>
+    </div>
   );
 }
 
@@ -100,7 +141,6 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
   const [painelAberto, setPainelAberto] = useState<Painel | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erroAcao, setErroAcao] = useState("");
-  const [tipo, setTipo] = useState<"entrada" | "saida">("entrada");
   const [quantidade, setQuantidade] = useState("");
   const [data, setData] = useState(hoje);
   const [observacao, setObservacao] = useState("");
@@ -110,6 +150,9 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
   const idMovimento = useRef("");
   const selecionadoId = painelAberto?.tipo === "sku" ? painelAberto.id : null;
   const selecionado = linhas?.find((linha) => linha.id === selecionadoId);
+  const acaoSku = painelAberto?.tipo === "sku" ? painelAberto.acao : null;
+  const tipoAjuste = acaoSku === "historico" ? null : acaoSku;
+  const historicoSkuId = acaoSku === "historico" ? selecionadoId : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -123,16 +166,16 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
   }, [periodo, atualizacao]);
 
   useEffect(() => {
-    if (!selecionadoId) return;
+    if (!historicoSkuId) return;
     const controller = new AbortController();
     setErroHistorico("");
     setHistorico(null);
-    const params = new URLSearchParams({ skuId: selecionadoId, pagina: String(paginaHistorico) });
+    const params = new URLSearchParams({ skuId: historicoSkuId, pagina: String(paginaHistorico) });
     api<Historico>(`${API}?${params}`, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setHistorico(data); })
       .catch((e: Error) => { if (!controller.signal.aborted) setErroHistorico(e.message); });
     return () => controller.abort();
-  }, [selecionadoId, paginaHistorico, atualizacao]);
+  }, [historicoSkuId, paginaHistorico, atualizacao]);
 
   const termo = busca.trim().toLocaleLowerCase("pt-BR");
   const filtradas = (linhas ?? []).filter((r) => `${r.sku} ${r.produto}`.toLocaleLowerCase("pt-BR").includes(termo));
@@ -141,29 +184,33 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
   const comSaldo = (linhas ?? []).filter((linha) => linha.saldo !== null);
   const criticos = comSaldo.filter((linha) => linha.cobertura !== null && linha.cobertura <= 7).length;
 
-  function abrirSku(id: string) {
-    setPainelAberto({ tipo: "sku", id });
+  function abrirSku(id: string, acao: AcaoSku) {
+    setPainelAberto({ tipo: "sku", id, acao });
     setErroAcao("");
     setPaginaHistorico(1);
-    setTipo("entrada");
+    setHistorico(null);
+    setErroHistorico("");
     setQuantidade("");
     setData(hoje);
     setObservacao("");
-    idMovimento.current = crypto.randomUUID();
+    if (acao !== "historico") idMovimento.current = crypto.randomUUID();
   }
 
   async function salvar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selecionado || ocupado) return;
+    if (!selecionado || !tipoAjuste || ocupado) return;
     setOcupado(true);
     setErroAcao("");
     setMensagem("");
     try {
       await post({
-        id: idMovimento.current, skuId: selecionado.id, tipo: selecionado.saldo === null ? "inicial" : tipo,
+        id: idMovimento.current, skuId: selecionado.id, tipo: tipoAjuste,
         quantidade: Number(quantidade), data, observacao,
       });
-      setMensagem(`Movimentação registrada em ${selecionado.sku}.`);
+      const quantidadeConfirmada = numero.format(Number(quantidade));
+      const resultado = tipoAjuste === "inicial" ? "Saldo inicial definido"
+        : tipoAjuste === "entrada" ? "Estoque adicionado" : "Estoque removido";
+      setMensagem(`${resultado} em ${selecionado.sku} (${quantidadeConfirmada} un.).`);
       setPainelAberto(null);
       setAtualizacao((atual) => atual + 1);
     } catch (e) {
@@ -239,7 +286,7 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
               <button className={botao} type="submit">Aplicar período</button>
             </form>
           )}
-          <p className="text-xs text-tinta-suave">Vendas de {dataBr(periodo.de)} a {dataBr(periodo.ate)}. A previsão usa sempre os últimos 30 dias.</p>
+          <p className="text-xs text-tinta-suave">Vendas de {dataBr(periodo.de)} a {dataBr(periodo.ate)}. A previsão usa sempre os últimos 30 dias. A baixa no estoque ocorre ao confirmar em Processar vendas.</p>
         </div>
 
         {mensagem && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">{mensagem}</p>}
@@ -264,7 +311,7 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
               <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full min-w-[1100px] text-left text-sm">
                   <thead className="bg-fundo text-xs text-tinta-suave"><tr>
-                    {["SKU / produto", "Estoque atual", "CMV unitário", "Estoque a custo", "Vendido no período", "Vendas a custo", "Média diária · 30d", "Cobertura", "Esgotamento", "Ação"].map((titulo) => (
+                    {["SKU / produto", "Estoque atual", "CMV unitário", "Estoque a custo", "Vendido no período", "Vendas a custo", "Média diária · 30d", "Cobertura", "Esgotamento", "Ajustes"].map((titulo) => (
                       <th scope="col" key={titulo} className="px-3 py-3 font-semibold">{titulo}</th>
                     ))}
                   </tr></thead>
@@ -280,7 +327,7 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
                         <td className="px-3 py-3">{numero.format(r.media30)} un./dia</td>
                         <td className="px-3 py-3"><Cobertura linha={r} /></td>
                         <td className="px-3 py-3">{dataBr(r.esgotamento)}</td>
-                        <td className="px-3 py-3"><button className={botao} type="button" aria-label={`Movimentar estoque de ${r.sku}`} onClick={() => abrirSku(r.id)}>Movimentar</button></td>
+                        <td className="px-3 py-3"><AcoesSku linha={r} abrir={abrirSku} ocupado={ocupado} /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -289,7 +336,7 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
               <ul className="divide-y divide-hairline lg:hidden">
                 {visiveis.map((r) => (
                   <li key={r.id} className="space-y-3 p-4">
-                    <div className="flex items-start justify-between gap-2"><Produto linha={r} /><button className={botao} type="button" aria-label={`Movimentar estoque de ${r.sku}`} onClick={() => abrirSku(r.id)}><ArrowDownUp size={16} /></button></div>
+                    <Produto linha={r} />
                     <dl className="grid grid-cols-2 gap-3 rounded-xl bg-fundo p-3 text-sm">
                       <Metrica titulo="Estoque atual"><Saldo linha={r} /></Metrica>
                       <Metrica titulo="Estoque a custo">{dinheiro(r.valorEstoque)}</Metrica>
@@ -300,6 +347,7 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
                       <Metrica titulo="Cobertura"><Cobertura linha={r} /></Metrica>
                       <Metrica titulo="Esgotamento">{dataBr(r.esgotamento)}</Metrica>
                     </dl>
+                    <AcoesSku linha={r} abrir={abrirSku} ocupado={ocupado} />
                   </li>
                 ))}
               </ul>
@@ -310,40 +358,40 @@ export function EstoqueSku({ hoje }: { hoje: string }) {
       </section>
 
       {painelAberto?.tipo === "processar" && (
-        <EstoqueDialog titulo="Processar vendas" onClose={() => setPainelAberto(null)}>
+        <EstoqueDialog titulo="Processar vendas" ocupado={ocupado} onClose={() => setPainelAberto(null)}>
           <p className="text-sm text-tinta-suave">Abate as vendas do Mercado Livre, Shopee e TikTok Shop desde a abertura de cada SKU. Vendas já baixadas são ignoradas. Se as vendas superarem o saldo, o estoque pode ficar negativo.</p>
           {erroAcao && <p role="alert" className="text-sm text-rose-700">{erroAcao}</p>}
           <button type="button" className={principal} onClick={processar} disabled={ocupado}>{ocupado ? "Processando…" : "Confirmar processamento"}</button>
         </EstoqueDialog>
       )}
-      {painelAberto?.tipo === "sku" && selecionado && (
-        <EstoqueDialog titulo={`Movimentações · ${selecionado.sku}`} onClose={() => setPainelAberto(null)}>
+      {tipoAjuste && selecionado && (
+        <EstoqueDialog titulo={`${ajustes[tipoAjuste].titulo} · ${selecionado.sku}`} ocupado={ocupado} onClose={() => setPainelAberto(null)}>
           <p className="text-sm text-tinta-suave">{selecionado.produto} · Saldo <Saldo linha={selecionado} /></p>
-          <form className="grid gap-3 sm:grid-cols-2" onSubmit={salvar}>
-            {selecionado.saldo === null ? (
-              <p className="text-xs text-tinta-suave sm:col-span-2">Informe o saldo disponível no começo da data de abertura. As vendas dessa data em diante poderão ser baixadas.</p>
-            ) : (
-              <label className="text-xs font-semibold text-tinta-suave">Movimentação
-                <select className={campo} value={tipo} onChange={(e) => setTipo(e.target.value === "saida" ? "saida" : "entrada")}>
-                  <option value="entrada">Entrada</option><option value="saida">Saída</option>
-                </select>
+          <form onSubmit={salvar}>
+            <fieldset className="grid gap-3 sm:grid-cols-2" disabled={ocupado}>
+              {tipoAjuste === "inicial" && (
+                <p className="text-xs text-tinta-suave sm:col-span-2">Informe o saldo disponível no começo da data de abertura. As vendas dessa data em diante poderão ser baixadas.</p>
+              )}
+              <label className="text-xs font-semibold text-tinta-suave">{tipoAjuste === "inicial" ? "Saldo inicial" : "Quantidade"}
+                <input className={campo} required type="number" inputMode="numeric" min={tipoAjuste === "inicial" ? 0 : 1} max={tipoAjuste === "saida" ? Math.min(1_000_000_000, selecionado.saldo ?? 0) : 1_000_000_000} step={1} value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
               </label>
-            )}
-            <label className="text-xs font-semibold text-tinta-suave">{selecionado.saldo === null ? "Saldo inicial" : "Quantidade"}
-              <input className={campo} required type="number" inputMode="numeric" min={selecionado.saldo === null ? 0 : 1} max={1_000_000_000} step={1} value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
-            </label>
-            <label className="text-xs font-semibold text-tinta-suave">{selecionado.saldo === null ? "Data de abertura" : "Data"}
-              <input className={campo} required type="date" min={selecionado.inicioEstoque ?? "1900-01-01"} max={hoje} value={data} onChange={(e) => setData(e.target.value)} />
-            </label>
-            <label className="text-xs font-semibold text-tinta-suave sm:col-span-2">Observação (opcional)
-              <input className={campo} maxLength={300} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
-            </label>
-            {erroAcao && <p role="alert" className="text-sm text-rose-700 sm:col-span-2">{erroAcao}</p>}
-            <button className={principal} type="submit" disabled={ocupado}>{ocupado ? "Salvando…" : "Salvar movimentação"}</button>
+              <label className="text-xs font-semibold text-tinta-suave">{tipoAjuste === "inicial" ? "Data de abertura" : "Data do ajuste"}
+                <input className={campo} required type="date" min={selecionado.inicioEstoque ?? "1900-01-01"} max={hoje} value={data} onChange={(e) => setData(e.target.value)} />
+              </label>
+              <label className="text-xs font-semibold text-tinta-suave sm:col-span-2">Observação (opcional)
+                <input className={campo} maxLength={300} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+              </label>
+              {erroAcao && <p role="alert" className="text-sm text-rose-700 sm:col-span-2">{erroAcao}</p>}
+              <button className={principal} type="submit">{ocupado ? "Salvando…" : ajustes[tipoAjuste].titulo}</button>
+            </fieldset>
           </form>
+        </EstoqueDialog>
+      )}
 
-          <section className="space-y-2 border-t border-hairline pt-4">
-            <h3 className="font-bold text-tinta">Histórico de estoque</h3>
+      {acaoSku === "historico" && selecionado && (
+        <EstoqueDialog titulo={`Histórico de estoque · ${selecionado.sku}`} onClose={() => setPainelAberto(null)}>
+          <p className="text-sm text-tinta-suave">{selecionado.produto} · Saldo <Saldo linha={selecionado} /></p>
+          <section className="space-y-2">
             {erroHistorico ? <p role="alert" className="text-sm text-rose-700">{erroHistorico}</p> : !historico ? (
               <p className="text-sm text-tinta-suave">Carregando histórico…</p>
             ) : historico.movimentos.length === 0 ? (
