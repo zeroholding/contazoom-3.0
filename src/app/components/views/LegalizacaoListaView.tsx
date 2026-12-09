@@ -97,6 +97,8 @@ import {
 } from "@/lib/tarefa-etapas";
 import { PAPEL } from "@/lib/papeis";
 import { useSessao } from "@/hooks/useSessao";
+import { lerTagsAlteracao, rotulosTagsAlteracao, type TagAlteracao } from "@/lib/legalizacao-tags";
+import { SelecionarTagsAlteracao, SelosTagsAlteracao } from "./ui/tarefas/TagsAlteracao";
 
 /**
  * ISO para o valor de `input[type=date]`, lendo as partes em UTC.
@@ -172,6 +174,7 @@ function iconeDoTipo(tipo: string): string {
 
 type Filtros = {
   tipo: string;
+  tagsAlteracao: TagAlteracao[];
   status: string;
   responsavelId: string;
   /** Só em aberto: padrão LIGADO. Encerrado é arquivo. */
@@ -183,6 +186,7 @@ type Filtros = {
 function filtrosPadrao(): Filtros {
   return {
     tipo: "",
+    tagsAlteracao: [],
     status: "",
     responsavelId: "",
     abertos: true,
@@ -210,6 +214,9 @@ function lerFiltros(params: URLSearchParams | null): Filtros {
 
   return {
     tipo: TIPOS_VALIDOS.includes(tipo) ? tipo : "",
+    tagsAlteracao: tipo === TIPO_PROCESSO.ALTERACAO_CADASTRAL
+      ? lerTagsAlteracao(params.get("tagsAlteracao")?.split(",") ?? []) ?? []
+      : [],
     status: STATUS_ORDEM.includes(status) ? status : "",
     responsavelId: params.get("responsavelId") ?? "",
     abertos: params.get("abertos") !== "false",
@@ -287,7 +294,13 @@ function Conteudo() {
   /* --------------------------- Filtros e a URL ---------------------------- */
 
   const alterar = useCallback((mudanca: Partial<Filtros>) => {
-    setFiltros((atual) => ({ ...atual, ...mudanca }));
+    setFiltros((atual) => {
+      const proximos = { ...atual, ...mudanca };
+      if (proximos.tipo !== TIPO_PROCESSO.ALTERACAO_CADASTRAL) {
+        proximos.tagsAlteracao = [];
+      }
+      return proximos;
+    });
   }, []);
 
   const limpar = useCallback(() => {
@@ -309,6 +322,7 @@ function Conteudo() {
     () =>
       query({
         tipo: filtros.tipo,
+        tagsAlteracao: filtros.tagsAlteracao.join(","),
         status: filtros.status,
         responsavelId: filtros.responsavelId,
         // Só grava na URL quando desligado, porque ligado é o padrão.
@@ -342,6 +356,7 @@ function Conteudo() {
 
     const url = `/api/tarefas/legalizacao${query({
       tipo: filtros.tipo,
+      tagsAlteracao: filtros.tagsAlteracao.join(","),
       status: filtros.status,
       responsavelId: filtros.responsavelId,
       abertos: filtros.abertos ? "true" : "",
@@ -445,6 +460,7 @@ function Conteudo() {
    */
   const [alvoEdicao, setAlvoEdicao] = useState<string | null>(null);
   const [formEdicao, setFormEdicao] = useState({
+    tagsAlteracao: [] as TagAlteracao[],
     prazoEstimado: "",
     responsavelId: "",
     observacoes: "",
@@ -469,6 +485,7 @@ function Conteudo() {
 
   const abrirEdicao = useCallback((item: ProcessoLista) => {
     setFormEdicao({
+      tagsAlteracao: item.tagsAlteracao,
       prazoEstimado: paraInputDate(item.prazoEstimado),
       responsavelId: item.responsavel?.id ?? "",
       observacoes: item.observacoes ?? "",
@@ -484,6 +501,7 @@ function Conteudo() {
   const [carregandoEmpresas, setCarregandoEmpresas] = useState(false);
   const [novo, setNovo] = useState({
     tipo: "",
+    tagsAlteracao: [] as TagAlteracao[],
     empresaId: "",
     identificacaoProvisoria: "",
     prazoEstimado: "",
@@ -506,6 +524,7 @@ function Conteudo() {
   const abrirNovo = useCallback(() => {
     setNovo({
       tipo: "",
+      tagsAlteracao: [],
       empresaId: "",
       identificacaoProvisoria: "",
       prazoEstimado: "",
@@ -601,6 +620,9 @@ function Conteudo() {
     try {
       const criado = await apiPost<RespostaCriacao>("/api/tarefas/legalizacao", {
         tipo: novo.tipo,
+        tagsAlteracao: novo.tipo === TIPO_PROCESSO.ALTERACAO_CADASTRAL
+          ? novo.tagsAlteracao
+          : undefined,
         empresaId: novo.empresaId,
         // Identificação provisória virou complemento opcional: o nome oficial
         // agora vem da empresa vinculada. Continua aceita porque em abertura o
@@ -666,6 +688,9 @@ function Conteudo() {
     // Só o que mudou. Chave ausente mantém, `null` limpa. A rota devolve
     // NADA_A_ALTERAR se nenhum campo vier, então enviar payload vazio seria erro.
     const payload: Record<string, unknown> = {};
+    if (formEdicao.tagsAlteracao.join(",") !== emEdicao.tagsAlteracao.join(",")) {
+      payload.tagsAlteracao = formEdicao.tagsAlteracao;
+    }
 
     const prazoAtual = paraInputDate(emEdicao.prazoEstimado);
     if (formEdicao.prazoEstimado !== prazoAtual) {
@@ -706,6 +731,9 @@ function Conteudo() {
     const partes: string[] = [];
     if (filtros.tipo) {
       partes.push(TIPO_PROCESSO_LABEL[filtros.tipo] ?? filtros.tipo);
+    }
+    if (filtros.tagsAlteracao.length > 0) {
+      partes.push(rotulosTagsAlteracao(filtros.tagsAlteracao));
     }
     if (filtros.status) {
       partes.push(STATUS_LABEL[filtros.status] ?? filtros.status);
@@ -808,6 +836,7 @@ function Conteudo() {
             <FiltrosSheet
               ativos={
                 (filtros.tipo ? 1 : 0) +
+                (filtros.tagsAlteracao.length ? 1 : 0) +
                 (filtros.status ? 1 : 0) +
                 (filtros.responsavelId ? 1 : 0) +
                 (filtros.bloqueada ? 1 : 0) +
@@ -842,6 +871,13 @@ function Conteudo() {
                   onEscolher={(id) => alterar({ tipo: id })}
                 />
               </CampoDaFolha>
+              {filtros.tipo === TIPO_PROCESSO.ALTERACAO_CADASTRAL && (
+                <SelecionarTagsAlteracao
+                  filtro
+                  valor={filtros.tagsAlteracao}
+                  onChange={(tagsAlteracao) => alterar({ tagsAlteracao })}
+                />
+              )}
               <CampoDaFolha rotulo="Status">
                 <GrupoDePilulas
                   rotulo="Status"
@@ -914,6 +950,16 @@ function Conteudo() {
             ajuda="Busca também na identificação provisória"
           />
         </div>
+
+        {filtros.tipo === TIPO_PROCESSO.ALTERACAO_CADASTRAL && (
+          <div className="border-t border-gray-100 px-5 py-3">
+            <SelecionarTagsAlteracao
+              filtro
+              valor={filtros.tagsAlteracao}
+              onChange={(tagsAlteracao) => alterar({ tagsAlteracao })}
+            />
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-gray-100 px-5 py-3">
           <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-700">
@@ -1078,10 +1124,18 @@ function Conteudo() {
             value={novo.tipo}
             erro={campoInvalido === "tipo" ? "Campo obrigatório." : null}
             onChange={(e) =>
-              setNovo((atual) => ({ ...atual, tipo: e.target.value }))
+              setNovo((atual) => ({ ...atual, tipo: e.target.value, tagsAlteracao: [] }))
             }
             ajuda="Define as etapas do processo e não pode ser alterado depois."
           />
+
+          {novo.tipo === TIPO_PROCESSO.ALTERACAO_CADASTRAL && (
+            <SelecionarTagsAlteracao
+              valor={novo.tagsAlteracao}
+              onChange={(tagsAlteracao) => setNovo((atual) => ({ ...atual, tagsAlteracao }))}
+              desabilitado={enviandoNovo}
+            />
+          )}
 
           {/* Sem empresa em abertura cadastrada, o seletor abriria vazio e a
               pessoa não saberia por quê. O aviso diz o passo que falta. */}
@@ -1249,6 +1303,14 @@ function Conteudo() {
         {emEdicao && (
           <div className="space-y-6">
             {erroEdicao && <Aviso mensagem={erroEdicao} />}
+
+            {emEdicao.tipo === TIPO_PROCESSO.ALTERACAO_CADASTRAL && (
+              <SelecionarTagsAlteracao
+                valor={formEdicao.tagsAlteracao}
+                onChange={(tagsAlteracao) => setFormEdicao((atual) => ({ ...atual, tagsAlteracao }))}
+                desabilitado={salvandoEdicao}
+              />
+            )}
 
             <BlocoForm
               icone="Landmark"
@@ -1454,6 +1516,8 @@ function CartaoProcesso({
               </span>
             )}
           </div>
+
+          <SelosTagsAlteracao tags={item.tagsAlteracao} />
 
           {/*
             Dias úteis e corridos que faltam.

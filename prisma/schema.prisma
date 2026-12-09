@@ -1176,6 +1176,7 @@ model ProcessoLegalizacao {
   /// ABERTURA_CNPJ, ENCERRAMENTO_CNPJ, REGULARIZACAO_CNPJ,
   /// ALTERACAO_CADASTRAL, DESENQUADRAMENTO
   tipo String
+  tagsAlteracao String[] @default([]) @map("tags_alteracao")
 
   etapaAtual Int    @default(0) @map("etapa_atual")
   status     String @default("AGUARDANDO_DOCUMENTACAO")
@@ -1209,6 +1210,7 @@ model ProcessoLegalizacao {
 
   @@index([empresaId])
   @@index([tipo])
+  @@index([tagsAlteracao], type: Gin, map: "processo_legalizacao_tags_alteracao_idx")
   @@index([status])
   @@index([bloqueada])
   @@index([abertoEm])

@@ -314,6 +314,7 @@ export type PendenciaLegalizacao = {
 export type ProcessoLista = {
   id: string;
   tipo: string;
+  tagsAlteracao: import("@/lib/legalizacao-tags").TagAlteracao[];
   tipoLabel: string;
   status: string;
   empresa: {
@@ -356,6 +357,7 @@ export type ProcessoDetalhe = {
   empresaId: string | null;
   identificacaoProvisoria: string | null;
   tipo: string;
+  tagsAlteracao: import("@/lib/legalizacao-tags").TagAlteracao[];
   etapaAtual: number;
   status: string;
   bloqueada: boolean;

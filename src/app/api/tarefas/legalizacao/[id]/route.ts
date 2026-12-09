@@ -19,11 +19,13 @@ import {
 } from "@/lib/exclusao";
 import {
   ACAO_LOG,
+  TIPO_PROCESSO,
   TIPO_PROCESSO_LABEL,
   ORGAO_EXTERNO_LABEL,
   BLOQUEIO_RESPONSAVEL_LABEL,
 } from "@/lib/tarefa-etapas";
 import { situacaoPrazo, diasEmBloqueio } from "@/lib/tarefa-status";
+import { lerTagsAlteracao, rotulosTagsAlteracao } from "@/lib/legalizacao-tags";
 import {
   diasEmAberto,
   etapaEmCurso,
@@ -175,15 +177,21 @@ export async function PATCH(
   const alteraPrazo = "prazoEstimado" in corpo;
   const alteraObservacoes = "observacoes" in corpo;
   const alteraIdentificacao = "identificacaoProvisoria" in corpo;
+  const alteraTags = "tagsAlteracao" in corpo;
+  const tagsAlteracao = lerTagsAlteracao(alteraTags ? corpo.tagsAlteracao : []);
+  if (!tagsAlteracao) {
+    return erro("Selecione tags válidas para a alteração.", 400, "TAGS_ALTERACAO_INVALIDAS");
+  }
 
   if (
     !alteraResponsavel &&
     !alteraPrazo &&
     !alteraObservacoes &&
-    !alteraIdentificacao
+    !alteraIdentificacao &&
+    !alteraTags
   ) {
     return erro(
-      "Informe pelo menos um campo: responsavelId, prazoEstimado, observacoes ou identificacaoProvisoria.",
+      "Informe pelo menos um campo do processo para alterar.",
       400,
       "NADA_A_ALTERAR"
     );
@@ -203,6 +211,8 @@ export async function PATCH(
       where: { id },
       select: {
         id: true,
+        tipo: true,
+        tagsAlteracao: true,
         concluidoEm: true,
         responsavelId: true,
         prazoEstimado: true,
@@ -213,6 +223,9 @@ export async function PATCH(
     });
     if (!processo) {
       return erro("Processo não encontrado.", 404, "PROCESSO_NAO_ENCONTRADO");
+    }
+    if (alteraTags && processo.tipo !== TIPO_PROCESSO.ALTERACAO_CADASTRAL) {
+      return erro("As tags estão disponíveis para processos de Alteração cadastral.", 400, "TAGS_ALTERACAO_INVALIDAS");
     }
 
     // Processo encerrado é registro fechado. Observação continua liberada porque
@@ -259,6 +272,7 @@ export async function PATCH(
         prazoEstimado?: Date | null;
         observacoes?: string | null;
         identificacaoProvisoria?: string | null;
+        tagsAlteracao?: string[];
       } = {};
 
       if (alteraResponsavel && novoResponsavelId !== processo.responsavelId) {
@@ -322,6 +336,20 @@ export async function PATCH(
           detalhe: "Identificação provisória alterada.",
           sessao,
         });
+      }
+
+      if (alteraTags) {
+        const tagsAnteriores = lerTagsAlteracao(processo.tagsAlteracao) ?? [];
+        if (tagsAnteriores.join(",") !== tagsAlteracao.join(",")) {
+          dados.tagsAlteracao = tagsAlteracao;
+          await registrarLogProcesso(tx, {
+            processoId: id,
+            acao: ACAO_LOG.TAGS_ALTERACAO_ATUALIZADAS,
+            de: rotulosTagsAlteracao(tagsAnteriores) || "Sem tags",
+            para: rotulosTagsAlteracao(tagsAlteracao) || "Sem tags",
+            sessao,
+          });
+        }
       }
 
       if (Object.keys(dados).length === 0) {

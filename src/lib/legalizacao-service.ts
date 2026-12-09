@@ -288,6 +288,7 @@ export async function recalcularStatusProcesso(
 
 export type EntradaCriarProcesso = {
   tipo: string;
+  tagsAlteracao?: import("./legalizacao-tags").TagAlteracao[];
   empresaId?: string | null;
   identificacaoProvisoria?: string | null;
   prazoEstimado?: Date | null;
@@ -312,6 +313,7 @@ export async function criarProcesso(
   const processo = await tx.processoLegalizacao.create({
     data: {
       tipo: entrada.tipo,
+      tagsAlteracao: entrada.tagsAlteracao,
       empresaId: entrada.empresaId ?? null,
       identificacaoProvisoria: entrada.identificacaoProvisoria ?? null,
       etapaAtual: 1,

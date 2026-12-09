@@ -98,6 +98,8 @@ import {
   TIPO_PROCESSO_LABEL,
 } from "@/lib/tarefa-etapas";
 import { useSessao } from "@/hooks/useSessao";
+import type { TagAlteracao } from "@/lib/legalizacao-tags";
+import { SelecionarTagsAlteracao, SelosTagsAlteracao } from "./ui/tarefas/TagsAlteracao";
 
 /* -------------------------------------------------------------------------- */
 /*                            Contratos das rotas                             */
@@ -877,6 +879,7 @@ export default function LegalizacaoDetalheView({ id }: { id: string }) {
   /* --------------------------------- Dados -------------------------------- */
 
   const [dados, setDados] = useState({
+    tagsAlteracao: [] as TagAlteracao[],
     responsavelId: "",
     prazoEstimado: "",
     observacoes: "",
@@ -886,12 +889,14 @@ export default function LegalizacaoDetalheView({ id }: { id: string }) {
 
   useEffect(() => {
     setDados({
+      tagsAlteracao: processo?.tagsAlteracao ?? [],
       responsavelId: processo?.responsavelId ?? "",
       prazoEstimado: paraCampoData(processo?.prazoEstimado),
       observacoes: processo?.observacoes ?? "",
       identificacaoProvisoria: processo?.identificacaoProvisoria ?? "",
     });
   }, [
+    processo?.tagsAlteracao,
     processo?.responsavelId,
     processo?.prazoEstimado,
     processo?.observacoes,
@@ -906,13 +911,14 @@ export default function LegalizacaoDetalheView({ id }: { id: string }) {
 
     const corpo: Record<string, unknown> = {};
 
+    if (dados.tagsAlteracao.join(",") !== processo.tagsAlteracao.join(",")) {
+      corpo.tagsAlteracao = dados.tagsAlteracao;
+    }
     if (dados.observacoes !== (processo.observacoes ?? "")) {
       corpo.observacoes = dados.observacoes;
     }
 
-    // Com processo encerrado a rota só aceita `observacoes` (409
-    // `processo_encerrado` nos outros). Os campos ficam desabilitados, mas a
-    // trava aqui também protege contra estado velho depois de um encerramento.
+    // Campos operacionais ficam travados após o encerramento.
     if (!encerrado) {
       if (dados.responsavelId !== (processo.responsavelId ?? "")) {
         corpo.responsavelId = dados.responsavelId || null;
@@ -1093,6 +1099,7 @@ export default function LegalizacaoDetalheView({ id }: { id: string }) {
             {processo.empresa && (
               <SeloRegime regime={processo.empresa.regime} completo />
             )}
+            <SelosTagsAlteracao tags={processo.tagsAlteracao} />
             <span className="flex items-center gap-1.5 text-xs text-gray-500">
               <Icone nome="Clock" className="h-3.5 w-3.5" />
               {processo.diasEmAberto === null ||
@@ -1548,7 +1555,7 @@ export default function LegalizacaoDetalheView({ id }: { id: string }) {
             {encerrado && (
               <Aviso
                 tom="info"
-                mensagem="Processo encerrado: responsável, prazo e identificação provisória ficam travados, porque a rota recusa a alteração (409). Só as observações continuam liberadas — e o protocolo, no painel acima."
+                mensagem="Responsável, prazo e identificação provisória ficam travados após o encerramento."
               />
             )}
 
@@ -1600,6 +1607,14 @@ export default function LegalizacaoDetalheView({ id }: { id: string }) {
                   : "Como o processo aparece na lista enquanto não há empresa vinculada."
               }
             />
+
+            {processo.tipo === TIPO_PROCESSO.ALTERACAO_CADASTRAL && (
+              <SelecionarTagsAlteracao
+                valor={dados.tagsAlteracao}
+                onChange={(tagsAlteracao) => setDados((atual) => ({ ...atual, tagsAlteracao }))}
+                desabilitado={ocupado}
+              />
+            )}
 
             <Area
               rotulo="Observações"

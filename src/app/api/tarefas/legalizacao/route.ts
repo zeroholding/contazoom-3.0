@@ -31,6 +31,7 @@ import {
   totalEtapas,
 } from "@/lib/legalizacao-service";
 import type { Prisma } from "@prisma/client";
+import { lerTagsAlteracao } from "@/lib/legalizacao-tags";
 
 const LIMITE_PADRAO = 20;
 const LIMITE_MAXIMO = 100;
@@ -74,6 +75,10 @@ export async function GET(req: NextRequest) {
   }
 
   const bloqueadaParam = textoLimpo(params.get("bloqueada"));
+  const tagsAlteracao = lerTagsAlteracao(textoLimpo(params.get("tagsAlteracao"))?.split(",") ?? []);
+  if (!tagsAlteracao || (tagsAlteracao.length > 0 && tipo !== TIPO_PROCESSO.ALTERACAO_CADASTRAL)) {
+    return erro("O filtro aceita apenas tags de Alteração cadastral.", 400, "TAGS_ALTERACAO_INVALIDAS");
+  }
   const empresaId = textoLimpo(params.get("empresaId"));
   const responsavelId = textoLimpo(params.get("responsavelId"));
   const abertos = textoLimpo(params.get("abertos")) === "true";
@@ -85,6 +90,7 @@ export async function GET(req: NextRequest) {
 
   const where: Prisma.ProcessoLegalizacaoWhereInput = {};
   if (tipo) where.tipo = tipo;
+  if (tagsAlteracao.length > 0) where.tagsAlteracao = { hasSome: tagsAlteracao };
   if (status) where.status = status;
   if (bloqueadaParam === "true") where.bloqueada = true;
   if (bloqueadaParam === "false") where.bloqueada = false;
@@ -148,6 +154,7 @@ export async function GET(req: NextRequest) {
       return {
         id: processo.id,
         tipo: processo.tipo,
+        tagsAlteracao: processo.tagsAlteracao,
         tipoLabel: TIPO_PROCESSO_LABEL[processo.tipo] ?? processo.tipo,
         status: processo.status,
         empresa: processo.empresa,
@@ -223,6 +230,11 @@ export async function POST(req: NextRequest) {
   if (!tipo) return erro("Informe o tipo do processo.", 400, "TIPO_OBRIGATORIO");
   if (!TIPOS_PROCESSO_VALIDOS.includes(tipo)) {
     return erro(`Tipo de processo inválido: ${tipo}.`, 400, "TIPO_INVALIDO");
+  }
+
+  const tagsAlteracao = lerTagsAlteracao("tagsAlteracao" in corpo ? corpo.tagsAlteracao : []);
+  if (!tagsAlteracao || (tagsAlteracao.length > 0 && tipo !== TIPO_PROCESSO.ALTERACAO_CADASTRAL)) {
+    return erro("Selecione tags válidas para o processo de Alteração cadastral.", 400, "TAGS_ALTERACAO_INVALIDAS");
   }
 
   const empresaId = textoLimpo(corpo.empresaId);
@@ -304,6 +316,7 @@ export async function POST(req: NextRequest) {
     const processo = await prisma.$transaction((tx) =>
       criarProcesso(tx, {
         tipo,
+        tagsAlteracao,
         empresaId,
         identificacaoProvisoria,
         prazoEstimado: prazo.valor,

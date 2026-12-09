@@ -36,6 +36,7 @@ const ESTILO_ACAO: Record<string, { icone: string; tom: string }> = {
   RESPONSAVEL_ALTERADO: { icone: "User", tom: "bg-[#F4F3FF] text-[#5925DC]" },
   PRAZO_ALTERADO: { icone: "Calendar", tom: "bg-[#EFF8FF] text-[#175CD3]" },
   OBSERVACAO_ADICIONADA: { icone: "FileText", tom: "bg-gray-100 text-gray-600" },
+  TAGS_ALTERACAO_ATUALIZADAS: { icone: "Tag", tom: "bg-orange-100 text-orange-700" },
   TAREFA_CONCLUIDA: { icone: "ClipboardCheck", tom: "bg-[#ECFDF3] text-[#027A48]" },
   TAREFA_REABERTA: { icone: "Unlock", tom: "bg-[#FFFAEB] text-[#B54708]" },
   PROTOCOLO_ATUALIZADO: { icone: "Landmark", tom: "bg-[#EFF8FF] text-[#175CD3]" },
