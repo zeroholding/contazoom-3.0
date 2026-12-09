@@ -1,10 +1,17 @@
 export const TAGS_ALTERACAO = {
-  RAZAO_SOCIAL: "Razão social",
-  ENDERECO: "Endereço",
-  QUADRO_SOCIETARIO: "Quadro societário",
-  CAPITAL_SOCIAL: "Capital social",
-  CNAES: "CNAEs",
-  DADOS_CONTATO: "Dados de contato",
+  RAZAO_SOCIAL: "Nome",
+  NOME_FANTASIA: "Nome fantasia",
+  CAPITAL_SOCIAL: "Capital social (aumento ou redução)",
+  ENDERECO: "Endereço (mesma UF ou outra UF)",
+  QUADRO_SOCIETARIO: "Sócios (ingresso, retirada, cessão de quotas, falecimento)",
+  CNAES: "Atividades (objeto social, CNAE)",
+  ABERTURA_FILIAL: "Abertura de filial",
+  ENCERRAMENTO_ALTERACAO_FILIAL: "Encerramento / alteração de filial",
+  NATUREZA_JURIDICA: "Natureza jurídica (transformação EI → LTDA, MEI → LTDA)",
+  EXCLUSAO_SOCIO: "Exclusão de sócio",
+  DADOS_CONTATO: "Telefone / e-mail",
+  LIQUIDACAO_BAIXA: "Liquidação / baixa",
+  REGULARIZACAO_CNPJ: "Regularização de CNPJ (eCAC / inscrição estadual)",
 } as const;
 
 export type TagAlteracao = keyof typeof TAGS_ALTERACAO;
