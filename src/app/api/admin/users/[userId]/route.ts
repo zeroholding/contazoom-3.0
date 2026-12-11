@@ -127,10 +127,14 @@ export async function PATCH(
       }
     }
 
-    const atualizado = await prisma.user.update({
-      where: { id: userId },
-      data: { role },
-      select: { id: true, name: true, email: true, role: true },
+    const atualizado = await prisma.$transaction(async (tx) => {
+      const usuario = await tx.user.update({
+        where: { id: userId },
+        data: { role },
+        select: { id: true, name: true, email: true, role: true },
+      });
+      if (role !== PAPEL.ADMIN) await tx.masterAcesso.deleteMany({ where: { userId } });
+      return usuario;
     });
 
     /**

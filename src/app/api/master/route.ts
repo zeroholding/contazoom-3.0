@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE_MASTER, sessaoMaster } from "@/lib/master-auth";
+import { sessaoMaster } from "@/lib/master-auth";
 import { competenciasEntre } from "@/lib/master-competencia";
 import { competenciaAtual, consultarGestaoMaster, ErroMaster, executarGestaoMaster } from "@/lib/master-gestao";
 
@@ -8,7 +8,7 @@ function responder(dados: unknown, status = 200) {
 }
 
 async function acessar(req: NextRequest) {
-  return sessaoMaster(req.cookies.get("session")?.value, req.cookies.get(COOKIE_MASTER)?.value);
+  return sessaoMaster(req.cookies.get("session")?.value);
 }
 
 function falha(erro: unknown) {
@@ -19,7 +19,7 @@ function falha(erro: unknown) {
 
 export async function GET(req: NextRequest) {
   try {
-    if (!(await acessar(req))) return responder({ error: "Entre novamente na Gestão Master." }, 403);
+    if (!(await acessar(req))) return responder({ error: "Esta conta não tem acesso à Gestão Master." }, 403);
     const params = req.nextUrl.searchParams;
     const meses = competenciasEntre(params.get("de") ?? competenciaAtual(), params.get("ate") ?? competenciaAtual());
     if (!meses.length) return responder({ error: "Selecione um período de até 36 competências." }, 400);
@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const sessao = await acessar(req);
-    if (!sessao) return responder({ error: "Entre novamente na Gestão Master." }, 403);
+    if (!sessao) return responder({ error: "Esta conta não tem acesso à Gestão Master." }, 403);
     const corpo = await req.json().catch(() => null);
     if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) return responder({ error: "Dados inválidos." }, 400);
     return responder(await executarGestaoMaster(corpo, sessao.email));

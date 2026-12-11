@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { BarChart3, BriefcaseBusiness, FileLock2, ListChecks, LockKeyhole, PackageOpen } from "lucide-react";
+import { BarChart3, BriefcaseBusiness, FileLock2, ListChecks, PackageOpen, Users } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { REGIME_LABEL } from "@/lib/tarefa-etapas";
 import {
@@ -80,42 +79,7 @@ function Celula({ children }: { children: ReactNode }) {
   return <td className="px-3 py-2.5 align-top">{children}</td>;
 }
 
-export function LoginMaster({ email, configurado }: { email: string; configurado: boolean }) {
-  const router = useRouter();
-  const [erro, setErro] = useState("");
-  const [ocupado, setOcupado] = useState(false);
-  async function entrar(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (ocupado) return;
-    setOcupado(true);
-    setErro("");
-    try {
-      await api("/api/master/sessao", json({ senha: new FormData(event.currentTarget).get("senha") }));
-      router.refresh();
-    } catch (falha) {
-      setErro((falha as Error).message);
-    } finally {
-      setOcupado(false);
-    }
-  }
-  return <div className="grid place-items-center px-4 py-8 sm:py-14">
-    <section aria-labelledby="master-acesso" className={`${painel} w-full max-w-md space-y-5`}>
-      <div className="flex size-11 items-center justify-center rounded-xl bg-marca-suave text-marca-forte"><LockKeyhole size={22} /></div>
-      <div><h2 id="master-acesso" className="text-2xl font-semibold text-tinta">Acesso da diretoria</h2>
-        <p className="mt-1 break-all text-sm text-tinta-suave">{email}</p>
-      </div>
-      {configurado ? <form onSubmit={entrar} className="grid gap-4">
-        <Campo rotulo="Senha Master"><input name="senha" className={campo} type="password" autoComplete="current-password" required maxLength={72} /></Campo>
-        {erro && <p role="alert" className="text-sm text-rose-700">{erro}</p>}
-        <button className={primario} disabled={ocupado}>{ocupado ? "Entrando…" : "Desbloquear Gestão Master"}</button>
-      </form> : <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A senha da diretoria ainda precisa ser configurada no ambiente do ContaZoom.</p>}
-      <Link href="/admin/tarefas" className="text-sm font-medium text-marca-forte">Voltar para Tarefas</Link>
-    </section>
-  </div>;
-}
-
-export function GestaoMaster({ hoje }: { hoje: string }) {
-  const router = useRouter();
+export function GestaoMaster({ hoje, diretoria }: { hoje: string; diretoria: boolean }) {
   const [aba, setAba] = useState<(typeof abas)[number]["id"]>("painel");
   const [dados, setDados] = useState<Dados | null>(null);
   const [filtro, setFiltro] = useState({ de: hoje, ate: hoje, empresa: "", regime: "", plano: "", servico: "" });
@@ -158,16 +122,6 @@ export function GestaoMaster({ hoje }: { hoje: string }) {
     }
   };
 
-  async function bloquear() {
-    setErro("");
-    try {
-      await api("/api/master/sessao", { method: "DELETE" });
-      router.refresh();
-    } catch (falha) {
-      setErro((falha as Error).message);
-    }
-  }
-
   const apuracoes = dados?.apuracoes ?? [];
   const regimes = [...new Set([...(dados?.empresas ?? []).map((e) => e.regime), ...apuracoes.flatMap((a) => a.linhas.map((l) => l.regime))])].sort();
   const cotas = apuracoes.map((mes) => ({ ...mes, linhas: mes.linhas.filter((l) =>
@@ -183,9 +137,9 @@ export function GestaoMaster({ hoje }: { hoje: string }) {
           <h1 className="cz-titulo text-[22px] leading-7 md:text-2xl md:leading-8">Visão da diretoria</h1>
           <p className="mt-1 text-sm text-tinta-suave">Carteira, contratos e rentabilidade.</p>
         </div>
-        <button type="button" className={`${botao} size-11 shrink-0 md:w-auto`} onClick={bloquear} title="Bloquear acesso">
-          <LockKeyhole size={16} aria-hidden /><span className="sr-only md:not-sr-only">Bloquear acesso</span>
-        </button>
+        {diretoria && <Link href="/admin#acessos-master" className={`${botao} size-11 shrink-0 md:w-auto`} title="Gerenciar acessos Master">
+          <Users size={16} aria-hidden /><span className="sr-only md:not-sr-only">Gerenciar acessos Master</span>
+        </Link>}
       </header>
       <nav aria-label="Seções da Gestão Master" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {abas.map(({ id, nome, icone: Icone }) => <button key={id} type="button" aria-pressed={aba === id}

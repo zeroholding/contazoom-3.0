@@ -12,6 +12,7 @@ model User {
   name                String
   email               String               @unique @db.Citext
   passwordHash        String               @map("password_hash")
+  acessoMaster        MasterAcesso?
   country             String?              @db.VarChar(2)
   role                String               @default("USER")
   createdAt           DateTime             @default(now()) @map("created_at")
@@ -1120,12 +1121,13 @@ model MasterDocumento {
   @@map("master_documento")
 }
 
-model MasterTentativa {
-  chave    String @id
-  total    Int
-  expiraEm DateTime @map("expira_em")
+model MasterAcesso {
+  userId       String   @id @map("user_id")
+  concedidoPor String   @map("concedido_por")
+  concedidoEm  DateTime @default(now()) @map("concedido_em")
+  usuario      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@map("master_tentativa")
+  @@map("master_acesso")
 }
 
 /// Linha do tempo do regime tributário da empresa.

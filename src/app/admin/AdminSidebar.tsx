@@ -651,7 +651,7 @@ export default function AdminSidebar({
 
         <RotuloSecao texto="Gestão Global" collapsed={collapsed} />
         <ul className="space-y-0.5">
-          {sessao?.diretoriaMaster && (
+          {sessao?.acessoMaster && (
             <ItemLink item={MASTER} ativo={estaAtivo(MASTER.href)} collapsed={collapsed} />
           )}
           {GESTAO.map((item) => (

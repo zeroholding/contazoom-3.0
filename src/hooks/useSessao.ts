@@ -40,6 +40,7 @@ export type Sessao = {
   papelResumo: string;
   papelIcone: string;
   interno: boolean;
+  acessoMaster?: boolean;
   diretoriaMaster?: boolean;
   permissoes: Permissoes;
 };

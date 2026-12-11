@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE_MASTER, sessaoMaster } from "@/lib/master-auth";
+import { sessaoMaster } from "@/lib/master-auth";
 import prisma from "@/lib/prisma";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await sessaoMaster(req.cookies.get("session")?.value, req.cookies.get(COOKIE_MASTER)?.value))) {
+  if (!(await sessaoMaster(req.cookies.get("session")?.value))) {
     return NextResponse.json({ error: "Acesso restrito à Gestão Master." }, { status: 403 });
   }
   const { id } = await params;

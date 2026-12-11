@@ -773,6 +773,84 @@ function ModalNovoUsuario({
 /*                                    Tela                                    */
 /* -------------------------------------------------------------------------- */
 
+type AcessoMaster = { userId: string; usuario: { name: string; email: string } };
+
+function PainelAcessosMaster({ usuarios, diretoriaId }: { usuarios: UsuarioAdmin[]; diretoriaId: string }) {
+  const [acessos, setAcessos] = useState<AcessoMaster[]>([]);
+  const [selecionado, setSelecionado] = useState("");
+  const [carregando, setCarregando] = useState(true);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState("");
+  const [mensagem, setMensagem] = useState("");
+  const buscar = useCallback(async (sinal?: AbortSignal) => {
+    try {
+      const resposta = await apiGet<{ acessos: AcessoMaster[] }>("/api/master/acessos", sinal);
+      if (!sinal?.aborted) setAcessos(resposta.acessos);
+    } catch (falha) {
+      if (!sinal?.aborted) setErro(mensagemDeErro(falha));
+    } finally {
+      if (!sinal?.aborted) setCarregando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controlador = new AbortController();
+    void buscar(controlador.signal);
+    return () => controlador.abort();
+  }, [buscar, usuarios]);
+
+  async function alterar(userId: string, ativo: boolean) {
+    if (ocupado) return;
+    setOcupado(true);
+    setErro("");
+    setMensagem("");
+    try {
+      await apiPatch("/api/master/acessos", { userId, ativo });
+      setSelecionado("");
+      await buscar();
+      setMensagem(ativo ? "Acesso Master concedido." : "Acesso Master removido.");
+    } catch (falha) {
+      setErro(mensagemDeErro(falha));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const opcoes = usuarios
+    .filter((usuario) => usuario.role === PAPEL.ADMIN && usuario.id !== diretoriaId && !acessos.some((acesso) => acesso.userId === usuario.id))
+    .map((usuario) => ({ valor: usuario.id, texto: usuario.name ? `${usuario.name} · ${usuario.email}` : usuario.email }));
+
+  return (
+    <section id="acessos-master">
+      <Painel titulo="Acessos à Gestão Master" descricao="A diretoria pode liberar ou remover o acesso de administradores já cadastrados. Cada pessoa entra com o próprio login do ADM.">
+        <div className="space-y-4 p-4 sm:p-5">
+          {erro && <Aviso mensagem={erro} />}
+          {mensagem && <Aviso mensagem={mensagem} tom="ok" />}
+          {carregando ? <p className="text-sm text-tinta-suave" role="status">Carregando acessos…</p> : <>
+            <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(event) => {
+              event.preventDefault();
+              if (selecionado) void alterar(selecionado, true);
+            }}>
+              <Escolha rotulo="Administrador" vazio={opcoes.length ? "Selecione um administrador" : "Nenhum administrador disponível"}
+                wrapperClassName="min-w-0 flex-1" opcoes={opcoes} value={selecionado} disabled={ocupado || !opcoes.length}
+                onChange={(event) => setSelecionado(event.target.value)} />
+              <Botao type="submit" disabled={ocupado || !selecionado}>Conceder acesso</Botao>
+            </form>
+            {acessos.length > 0 ? <ul className="divide-y divide-hairline">
+              {acessos.map(({ userId, usuario }) => (
+                <li key={userId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                  <div className="min-w-0 break-words"><p className="font-medium">{usuario.name}</p><p className="text-sm text-tinta-suave">{usuario.email}</p></div>
+                  <Botao variante="secundario" type="button" disabled={ocupado} onClick={() => void alterar(userId, false)}>Remover acesso</Botao>
+                </li>
+              ))}
+            </ul> : <p className="text-sm text-tinta-suave">Somente a conta principal da diretoria tem acesso.</p>}
+          </>}
+        </div>
+      </Painel>
+    </section>
+  );
+}
+
 export default function UsuariosView() {
   const { sessao, permissoes } = useSessao();
 
@@ -957,6 +1035,8 @@ export default function UsuariosView() {
           ) : undefined
         }
       />
+
+      {sessao?.diretoriaMaster && <PainelAcessosMaster usuarios={usuarios} diretoriaId={sessao.userId} />}
 
       {recado && (
         <Aviso

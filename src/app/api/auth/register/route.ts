@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { hashPassword, generateSessionToken } from '@/lib/auth';
+import { emailDiretoriaMaster } from '@/lib/master-auth';
 
 /**
  * POST /api/auth/register
@@ -63,6 +64,9 @@ export async function POST(request: NextRequest) {
         }
 
         const normalizedEmail = email.toLowerCase().trim();
+        if (normalizedEmail === emailDiretoriaMaster()) {
+            return NextResponse.json({ ok: false, error: 'Este e-mail está reservado.' }, { status: 409 });
+        }
 
         // Check if user already exists
         const existingUser = await prisma.user.findUnique({

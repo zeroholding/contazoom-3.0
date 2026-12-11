@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { tryVerifySessionToken, checkIsAdmin } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { emailDiretoriaMaster } from "@/lib/master-auth";
 
 export async function GET(req: NextRequest) {
   const session = await tryVerifySessionToken(req.cookies.get("session")?.value);
@@ -71,6 +72,9 @@ export async function POST(req: NextRequest) {
     const { name, email, password, role } = await req.json();
     if (!name || !email || !password || !role) {
       return NextResponse.json({ error: "Preencha todos os campos obrigatórios." }, { status: 400 });
+    }
+    if (typeof email === "string" && email.trim().toLowerCase() === emailDiretoriaMaster()) {
+      return NextResponse.json({ error: "Este e-mail está reservado." }, { status: 409 });
     }
 
     const existing = await prisma.user.findUnique({ where: { email } });

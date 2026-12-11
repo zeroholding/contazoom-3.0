@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE_MASTER, sessaoMaster } from "@/lib/master-auth";
+import { sessaoMaster } from "@/lib/master-auth";
 import { CATEGORIAS_DOCUMENTO } from "@/lib/master-competencia";
 import prisma from "@/lib/prisma";
 
@@ -12,7 +12,7 @@ function responder(dados: unknown, status = 200) {
 }
 
 async function acessar(req: NextRequest) {
-  return sessaoMaster(req.cookies.get("session")?.value, req.cookies.get(COOKIE_MASTER)?.value);
+  return sessaoMaster(req.cookies.get("session")?.value);
 }
 
 export async function GET(req: NextRequest) {
