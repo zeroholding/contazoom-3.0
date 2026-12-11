@@ -17,6 +17,7 @@ import {
   Calculator,
   ClipboardCheck,
   Landmark,
+  LockKeyhole,
   Building2,
   History,
   UserRound,
@@ -89,6 +90,8 @@ const GESTAO: Folha[] = [
   { href: "/admin/documentos", texto: "Enviar Documentos", icone: FolderOpen },
   { href: "/admin/auditoria-documentos", texto: "Auditoria Docs", icone: FileText },
 ];
+
+const MASTER: Folha = { href: "/admin/master", texto: "Gestão Master", icone: LockKeyhole };
 
 /* -------------------------------------------------------------------------- */
 /*                                  Pedaços                                   */
@@ -382,6 +385,7 @@ export default function AdminSidebar({
 }) {
   const pathname = usePathname();
   const celular = useCelular();
+  const { sessao } = useSessao();
 
   // "Recolhida" é um estado de DESKTOP, guardado em localStorage. Na gaveta do
   // celular a barra aparece inteira, com os rótulos, mesmo que a preferência
@@ -647,6 +651,9 @@ export default function AdminSidebar({
 
         <RotuloSecao texto="Gestão Global" collapsed={collapsed} />
         <ul className="space-y-0.5">
+          {sessao?.diretoriaMaster && (
+            <ItemLink item={MASTER} ativo={estaAtivo(MASTER.href)} collapsed={collapsed} />
+          )}
           {GESTAO.map((item) => (
             <ItemLink
               key={item.href}

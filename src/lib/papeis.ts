@@ -36,7 +36,7 @@ export const PAPEL_LABEL: Record<string, string> = {
 /** Descrição do que o papel permite, para a tela de cadastro não mentir. */
 export const PAPEL_DESCRICAO: Record<string, string> = {
   ADMIN:
-    "Acesso total: cadastra usuários e empresas, configura fluxos e prazos, reabre competência encerrada.",
+    "Administra usuários e empresas, configura fluxos e prazos e reabre competências do escritório.",
   COMERCIAL:
     "Vê toda a carteira, executa as etapas do Comercial C.Z, registra pendências e abre processos de legalização. Não cadastra usuários.",
   CONTABIL:
@@ -51,7 +51,7 @@ export const PAPEL_DESCRICAO: Record<string, string> = {
  * A descrição longa fica no `title` e no painel lateral.
  */
 export const PAPEL_RESUMO: Record<string, string> = {
-  ADMIN: "Acesso total ao sistema",
+  ADMIN: "Administração do escritório",
   COMERCIAL: "Etapas do Comercial C.Z",
   CONTABIL: "Etapas do Escritório, encerra competência",
   CONTABIL_ASSISTENTE: "Etapas do Escritório, sem encerrar",

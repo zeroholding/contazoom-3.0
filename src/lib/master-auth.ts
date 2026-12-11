@@ -7,25 +7,34 @@ export const COOKIE_MASTER = "contazoom_master";
 export const DURACAO_MASTER = 30 * 60;
 const publico = "contazoom-gestao-master";
 
-function configuracaoMaster() {
-  const email = process.env.MASTER_EMAIL?.trim().toLowerCase();
-  const hash = process.env.MASTER_PASSWORD_HASH?.trim();
-  if (!email || !hash || !/^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(hash)) return null;
-  return { email, hash };
+export function emailDiretoriaMaster() {
+  return (process.env.MASTER_EMAIL?.trim() || process.env.ADMIN_EMAIL?.trim())?.toLowerCase();
 }
 
-export async function contaMaster(token: string | undefined) {
-  const config = configuracaoMaster();
-  if (!config || !token) return null;
+export function senhaMasterConfigurada() {
+  const hash = process.env.MASTER_PASSWORD_HASH?.trim();
+  return hash && /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(hash) ? hash : null;
+}
+
+export async function identidadeDiretoria(token: string | undefined) {
+  const email = emailDiretoriaMaster();
+  if (!email || !token) return null;
   const sessao = await tryVerifySessionToken(token);
-  if (!sessao || sessao.email?.trim().toLowerCase() !== config.email) return null;
+  if (!sessao || sessao.email?.trim().toLowerCase() !== email) return null;
 
   const usuario = await prisma.user.findUnique({
     where: { id: sessao.sub },
     select: { id: true, email: true },
   });
-  if (usuario?.email.trim().toLowerCase() !== config.email) return null;
-  return { ...config, id: usuario.id, sessaoId: createHash("sha256").update(token).digest("base64url") };
+  if (usuario?.email.trim().toLowerCase() !== email) return null;
+  return { email, id: usuario.id, sessaoId: createHash("sha256").update(token).digest("base64url") };
+}
+
+export async function contaMaster(token: string | undefined) {
+  const hash = senhaMasterConfigurada();
+  if (!hash) return null;
+  const identidade = await identidadeDiretoria(token);
+  return identidade ? { ...identidade, hash } : null;
 }
 
 function chaveMaster(hash: string) {

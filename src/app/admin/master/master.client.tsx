@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BarChart3, BriefcaseBusiness, FileLock2, ListChecks, LockKeyhole, PackageOpen } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Cabecalho, MolduraTela } from "@/app/components/views/comum/shell";
 import { REGIME_LABEL } from "@/lib/tarefa-etapas";
 import {
   CATEGORIAS_DOCUMENTO, CATEGORIAS_MASTER, TIPOS_MASTER, resumirLinhasMaster, type LinhaMaster,
@@ -37,8 +36,8 @@ const dinheiro = (centavos: number) => moeda.format(centavos / 100);
 const valor = (centavos: number) => (centavos / 100).toFixed(2);
 const competenciaBR = (mes: string) => mes.split("-").reverse().join("/");
 const regimeBR = (regime: string) => REGIME_LABEL[regime] ?? regime;
-const campo = "min-h-11 w-full rounded-lg border border-hairline-forte bg-superficie px-3 text-sm text-tinta";
-const painel = "rounded-xl border border-hairline bg-superficie p-4 shadow-sm sm:p-5";
+const campo = "min-h-11 w-full min-w-0 rounded-lg border border-hairline-forte bg-superficie px-3 text-sm text-tinta";
+const painel = "min-w-0 rounded-xl border border-hairline bg-superficie p-4 shadow-sm sm:p-5";
 const botao = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-hairline-forte px-3 text-sm font-semibold text-tinta hover:bg-fundo disabled:opacity-50";
 const primario = "inline-flex min-h-10 items-center justify-center rounded-lg bg-marca-forte px-4 text-sm font-semibold text-white hover:bg-marca disabled:opacity-50";
 
@@ -54,7 +53,7 @@ function json(dados: object): RequestInit {
 }
 
 function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return <label className="grid gap-1.5 text-sm font-medium text-tinta">{rotulo}{children}</label>;
+  return <label className="grid min-w-0 gap-1.5 text-sm font-medium text-tinta">{rotulo}{children}</label>;
 }
 
 function EmpresaSelect({ empresas, value, onChange, todas = false }: {
@@ -81,7 +80,7 @@ function Celula({ children }: { children: ReactNode }) {
   return <td className="px-3 py-2.5 align-top">{children}</td>;
 }
 
-export function LoginMaster() {
+export function LoginMaster({ email, configurado }: { email: string; configurado: boolean }) {
   const router = useRouter();
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -99,18 +98,20 @@ export function LoginMaster() {
       setOcupado(false);
     }
   }
-  return <main className="grid min-h-screen place-items-center bg-fundo px-4 py-12">
-    <section className={`${painel} w-full max-w-md space-y-5`}>
+  return <div className="grid place-items-center px-4 py-8 sm:py-14">
+    <section aria-labelledby="master-acesso" className={`${painel} w-full max-w-md space-y-5`}>
       <div className="flex size-11 items-center justify-center rounded-xl bg-marca-suave text-marca-forte"><LockKeyhole size={22} /></div>
-      <div><h1 className="text-2xl font-semibold text-tinta">Gestão Master</h1><p className="mt-1 text-sm text-tinta-suave">Acesso exclusivo da diretoria do ContaZoom.</p></div>
-      <form onSubmit={entrar} className="grid gap-4">
+      <div><h2 id="master-acesso" className="text-2xl font-semibold text-tinta">Acesso da diretoria</h2>
+        <p className="mt-1 break-all text-sm text-tinta-suave">{email}</p>
+      </div>
+      {configurado ? <form onSubmit={entrar} className="grid gap-4">
         <Campo rotulo="Senha Master"><input name="senha" className={campo} type="password" autoComplete="current-password" required maxLength={72} /></Campo>
         {erro && <p role="alert" className="text-sm text-rose-700">{erro}</p>}
         <button className={primario} disabled={ocupado}>{ocupado ? "Entrando…" : "Desbloquear Gestão Master"}</button>
-      </form>
-      <Link href="/admin" className="text-sm font-medium text-marca-forte">Voltar para Gestão Interna</Link>
+      </form> : <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A senha da diretoria ainda precisa ser configurada no ambiente do ContaZoom.</p>}
+      <Link href="/admin/tarefas" className="text-sm font-medium text-marca-forte">Voltar para Tarefas</Link>
     </section>
-  </main>;
+  </div>;
 }
 
 export function GestaoMaster({ hoje }: { hoje: string }) {
@@ -176,14 +177,20 @@ export function GestaoMaster({ hoje }: { hoje: string }) {
   ) }));
   const apuracao = apuracoes.find((item) => item.competencia === mesApuracao);
 
-  return <MolduraTela>
-    <main className="mx-auto grid w-full max-w-[1500px] gap-5">
-      <Link href="/admin" className="w-fit text-sm font-semibold text-marca-forte">Voltar para Gestão Interna</Link>
-      <Cabecalho titulo="Gestão Master" descricao="Carteira, contratos, rentabilidade e apuração comercial."
-        acao={<button type="button" className={botao} onClick={bloquear}><LockKeyhole size={16} /> Bloquear acesso</button>} />
-      <nav aria-label="Gestão Master" className="flex flex-wrap gap-2">
-        {abas.map(({ id, nome, icone: Icone }) => <button key={id} type="button" aria-pressed={aba === id} className={aba === id ? primario + " gap-2" : botao}
-          onClick={() => { setAba(id); setErro(""); setAviso(""); }}><Icone size={17} aria-hidden />{nome}</button>)}
+  return <div className="mx-auto grid w-full max-w-[1500px] min-w-0 gap-5 p-4 md:p-6">
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="cz-titulo text-[22px] leading-7 md:text-2xl md:leading-8">Visão da diretoria</h1>
+          <p className="mt-1 text-sm text-tinta-suave">Carteira, contratos e rentabilidade.</p>
+        </div>
+        <button type="button" className={`${botao} size-11 shrink-0 md:w-auto`} onClick={bloquear} title="Bloquear acesso">
+          <LockKeyhole size={16} aria-hidden /><span className="sr-only md:not-sr-only">Bloquear acesso</span>
+        </button>
+      </header>
+      <nav aria-label="Seções da Gestão Master" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        {abas.map(({ id, nome, icone: Icone }) => <button key={id} type="button" aria-pressed={aba === id}
+          className={`${aba === id ? primario : botao} gap-2 px-2 text-center ${id === "documentos" ? "col-span-2" : ""}`}
+          onClick={() => { setAba(id); setErro(""); setAviso(""); }}><Icone size={17} className="shrink-0" aria-hidden />{nome}</button>)}
       </nav>
       {erro && <p role="alert" className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-800">{erro}</p>}
       {aviso && <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{aviso}</p>}
@@ -212,8 +219,7 @@ export function GestaoMaster({ hoje }: { hoje: string }) {
       {aba === "contratos" && dados && <Contratos dados={dados} hoje={hoje} salvar={salvar} ocupado={ocupado} />}
       {aba === "apuracao" && apuracao && !carregando && <ApuracaoMensal key={apuracao.competencia} apuracao={apuracao} hoje={hoje} salvar={salvar} ocupado={ocupado} />}
       {aba === "documentos" && dados && <Documentos empresas={dados.empresas} />}
-    </main>
-  </MolduraTela>;
+  </div>;
 }
 
 function Indicadores({ apuracoes }: { apuracoes: Apuracao[] }) {

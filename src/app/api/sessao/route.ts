@@ -36,12 +36,14 @@ import {
   requireSessao,
 } from "@/lib/api-guard";
 import { RESPONSAVEL } from "@/lib/tarefa-etapas";
+import { emailDiretoriaMaster } from "@/lib/master-auth";
 
 export async function GET(req: NextRequest) {
   const sessao = await requireSessao(req);
   if (sessao instanceof NextResponse) return sessao;
 
   const { papel } = sessao;
+  const emailDiretoria = emailDiretoriaMaster();
 
   return NextResponse.json({
     userId: sessao.userId,
@@ -53,6 +55,7 @@ export async function GET(req: NextRequest) {
     papelResumo: PAPEL_RESUMO[papel] ?? "",
     papelIcone: PAPEL_ICONE[papel] ?? "User",
     interno: PAPEIS_INTERNOS.includes(papel),
+    diretoriaMaster: Boolean(emailDiretoria && sessao.email.trim().toLowerCase() === emailDiretoria),
     permissoes: {
       // Concluir etapa depende de QUAL etapa; devolvemos os três casos para a
       // tela decidir por etapa sem uma ida ao servidor por cartão.
