@@ -16,3 +16,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     "Content-Length": String(documento.tamanho), "X-Content-Type-Options": "nosniff",
   } });
 }
+
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!(await sessaoMaster(req.cookies.get("session")?.value))) {
+    return NextResponse.json({ error: "Acesso restrito à Gestão Master." }, { status: 403 });
+  }
+  const { id } = await params;
+  const removido = await prisma.masterDocumento.deleteMany({ where: { id } });
+  if (!removido.count) return NextResponse.json({ error: "Documento não encontrado." }, { status: 404 });
+  return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
+}
