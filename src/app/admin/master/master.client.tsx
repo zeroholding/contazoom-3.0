@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { BarChart3, BriefcaseBusiness, FileLock2, ListChecks, PackageOpen, Users } from "lucide-react";
+import {
+  ArrowDownToLine, BarChart3, BriefcaseBusiness, CalendarDays, ChevronDown, ChevronRight, FileLock2, FileText,
+  History, ListChecks, LockKeyhole, PackageOpen, Plus, Receipt, SlidersHorizontal, Upload, Users,
+} from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { REGIME_LABEL } from "@/lib/tarefa-etapas";
 import {
   CATEGORIAS_DOCUMENTO, CATEGORIAS_MASTER, TIPOS_MASTER, resumirLinhasMaster, type LinhaMaster,
 } from "@/lib/master-competencia";
+import { Celula, competenciaBR, dinheiro, EstadoVazio, Indicadores, painel, Tabela, TituloSecao, type Apuracao } from "./master.dashboard";
+import styles from "./master.module.css";
 
 type Empresa = { id: string; razaoSocial: string; cnpj: string | null; regime: string };
 type Oferta = { id: string; nome: string; categoria: string; tipo: string; ativa: boolean; venda: number; custo: number };
@@ -15,7 +20,6 @@ type Revisao = {
   acao: string; autor: string; criadoEm: string;
 };
 type Contrato = { id: string; empresa: Empresa; inicio: string; tipo: string; revisoes: Revisao[] };
-type Apuracao = { competencia: string; fechadoEm: string | null; linhas: LinhaMaster[] };
 type Dados = { empresas: Empresa[]; ofertas: Oferta[]; contratos: Contrato[]; apuracoes: Apuracao[] };
 type Documento = { id: string; nome: string; categoria: string; tamanho: number; autor: string; criadoEm: string };
 type Salvar = (dados: object, sucesso: string) => Promise<boolean>;
@@ -27,18 +31,21 @@ const abas = [
   { id: "apuracao", nome: "Apuração mensal", icone: ListChecks },
   { id: "documentos", nome: "Documentos internos", icone: FileLock2 },
 ] as const;
+type Aba = (typeof abas)[number]["id"];
+const apresentacao: Record<Aba, { titulo: string; descricao: string }> = {
+  painel: { titulo: "Visão da diretoria", descricao: "Acompanhe faturamento, rentabilidade e movimento da carteira." },
+  catalogo: { titulo: "Catálogo comercial", descricao: "Gerencie os planos, produtos e serviços oferecidos aos clientes." },
+  contratos: { titulo: "Gestão de contratos", descricao: "Consulte serviços contratados, valores e vigências por empresa." },
+  apuracao: { titulo: "Apuração mensal", descricao: "Confira os serviços da competência e o valor a cobrar por cliente." },
+  documentos: { titulo: "Documentos internos", descricao: "Consulte contratos, propostas e aditivos por empresa." },
+};
 const tipos: Record<string, string> = { RECORRENTE: "Recorrente", PONTUAL: "Pontual" };
 const categorias: Record<string, string> = { PLANO: "Plano", PRODUTO: "Produto", SERVICO: "Serviço" };
-const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
-const dinheiro = (centavos: number) => moeda.format(centavos / 100);
 const valor = (centavos: number) => (centavos / 100).toFixed(2);
-const competenciaBR = (mes: string) => mes.split("-").reverse().join("/");
 const regimeBR = (regime: string) => REGIME_LABEL[regime] ?? regime;
-const campo = "min-h-11 w-full min-w-0 rounded-lg border border-hairline-forte bg-superficie px-3 text-sm text-tinta";
-const painel = "min-w-0 rounded-xl border border-hairline bg-superficie p-4 shadow-sm sm:p-5";
-const botao = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-hairline-forte px-3 text-sm font-semibold text-tinta hover:bg-fundo disabled:opacity-50";
-const primario = "inline-flex min-h-10 items-center justify-center rounded-lg bg-marca-forte px-4 text-sm font-semibold text-white hover:bg-marca disabled:opacity-50";
+const campo = "min-h-10 w-full min-w-0 rounded-xl border border-[#e3e6ee] bg-[#fafbfc] px-3 text-sm text-tinta focus-visible:outline-2 focus-visible:outline-marca";
+const botao = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-hairline-forte bg-superficie px-3 text-xs font-bold text-tinta transition-colors hover:border-marca-borda hover:text-marca-forte disabled:opacity-50";
+const primario = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-marca-forte px-4 text-xs font-bold text-white transition-colors hover:bg-[#ba430d] disabled:opacity-50";
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const resposta = await fetch(url, { cache: "no-store", ...init });
@@ -52,7 +59,7 @@ function json(dados: object): RequestInit {
 }
 
 function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return <label className="grid min-w-0 gap-1.5 text-sm font-medium text-tinta">{rotulo}{children}</label>;
+  return <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-tinta-suave">{rotulo}{children}</label>;
 }
 
 function EmpresaSelect({ empresas, value, onChange, todas = false }: {
@@ -66,24 +73,12 @@ function EmpresaSelect({ empresas, value, onChange, todas = false }: {
   </select>;
 }
 
-function Tabela({ colunas, children }: { colunas: string[]; children: ReactNode }) {
-  return <div className="overflow-x-auto">
-    <table className="w-full text-left text-sm text-tinta">
-      <thead className="bg-fundo text-tinta-suave"><tr>{colunas.map((nome) => <th scope="col" key={nome} className="whitespace-nowrap px-3 py-2">{nome}</th>)}</tr></thead>
-      <tbody className="divide-y divide-hairline">{children}</tbody>
-    </table>
-  </div>;
-}
-
-function Celula({ children }: { children: ReactNode }) {
-  return <td className="px-3 py-2.5 align-top">{children}</td>;
-}
-
 export function GestaoMaster({ hoje, diretoria }: { hoje: string; diretoria: boolean }) {
-  const [aba, setAba] = useState<(typeof abas)[number]["id"]>("painel");
+  const [aba, setAba] = useState<Aba>("painel");
   const [dados, setDados] = useState<Dados | null>(null);
   const [filtro, setFiltro] = useState({ de: hoje, ate: hoje, empresa: "", regime: "", plano: "", servico: "" });
   const [mesApuracao, setMesApuracao] = useState(hoje);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [recarregar, setRecarregar] = useState(0);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
@@ -130,25 +125,46 @@ export function GestaoMaster({ hoje, diretoria }: { hoje: string; diretoria: boo
     ((!filtro.plano && !filtro.servico) || (l.categoria === "PLANO" ? l.ofertaId === filtro.plano : l.ofertaId === filtro.servico))
   ) }));
   const apuracao = apuracoes.find((item) => item.competencia === mesApuracao);
+  const temFiltro = filtro.de !== hoje || filtro.ate !== hoje || Boolean(filtro.empresa || filtro.regime || filtro.plano || filtro.servico);
+  const periodo = filtro.de && filtro.ate
+    ? filtro.de === filtro.ate ? competenciaBR(filtro.de) : `${competenciaBR(filtro.de)} a ${competenciaBR(filtro.ate)}`
+    : "Selecione o período";
+  const abrir = (destino: Aba) => { setAba(destino); setErro(""); setAviso(""); };
 
-  return <div className="mx-auto grid w-full max-w-[1500px] min-w-0 gap-5 p-4 md:p-6">
-      <header className="flex items-start justify-between gap-3">
+  return <div className="mx-auto grid w-full max-w-[1680px] min-w-0 gap-4 p-3.5 sm:p-5 lg:px-7 lg:py-5">
+      <header className={`${styles.capa} flex flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-7 sm:py-6`}>
+        <Grafismo />
         <div className="min-w-0">
-          <h1 className="cz-titulo text-[22px] leading-7 md:text-2xl md:leading-8">Visão da diretoria</h1>
-          <p className="mt-1 text-sm text-tinta-suave">Carteira, contratos e rentabilidade.</p>
+          <div className="mb-2.5 flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg border border-[#ffb48255] bg-[#ffd7b51c] text-[#ffb58a]"><LockKeyhole size={14} aria-hidden /></span>
+            <span className="text-[11px] font-bold text-[#ffcab0]">Acesso da diretoria</span>
+          </div>
+          <h1 className="text-2xl font-bold leading-tight tracking-[-0.04em] sm:text-[2rem]">{apresentacao[aba].titulo}</h1>
+          <p className="mt-1.5 max-w-[54ch] text-xs leading-relaxed text-[#e1dce6] sm:text-sm">{apresentacao[aba].descricao}</p>
         </div>
-        {diretoria && <Link href="/admin#acessos-master" className={`${botao} size-11 shrink-0 md:w-auto`} title="Gerenciar acessos Master">
-          <Users size={16} aria-hidden /><span className="sr-only md:not-sr-only">Gerenciar acessos Master</span>
+        {diretoria && <Link href="/admin#acessos-master" className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-white/35 bg-[#201b2caa] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#3d2c41]">
+          <Users size={16} aria-hidden /> Gerenciar acessos <ChevronRight size={14} aria-hidden />
         </Link>}
       </header>
-      <nav aria-label="Seções da Gestão Master" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      <nav aria-label="Seções da Gestão Master" className="grid min-w-0 grid-cols-2 gap-1 rounded-2xl border border-[#e5e7ed] bg-superficie p-1.5 sm:flex sm:flex-wrap">
         {abas.map(({ id, nome, icone: Icone }) => <button key={id} type="button" aria-pressed={aba === id}
-          className={`${aba === id ? primario : botao} gap-2 px-2 text-center ${id === "documentos" ? "col-span-2" : ""}`}
-          onClick={() => { setAba(id); setErro(""); setAviso(""); }}><Icone size={17} className="shrink-0" aria-hidden />{nome}</button>)}
+          className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-2.5 text-xs font-bold transition-colors sm:px-4 ${id === "documentos" ? "col-span-2" : ""} ${aba === id ? "bg-[#fff0e5] text-[#ae3d10]" : "text-tinta-suave hover:bg-[#f5f6f9] hover:text-tinta"}`}
+          onClick={() => abrir(id)}><Icone size={17} className="shrink-0" strokeWidth={1.8} aria-hidden />{nome}</button>)}
       </nav>
       {erro && <p role="alert" className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-800">{erro}</p>}
       {aviso && <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{aviso}</p>}
-      {aba === "painel" && <section className={`${painel} grid gap-3 sm:grid-cols-2 lg:grid-cols-3`}>
+      {aba === "painel" && <section className={`${painel} grid gap-3`} aria-label="Recorte dos indicadores">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="hidden items-center gap-2 text-sm font-bold text-tinta sm:flex"><SlidersHorizontal size={16} className="text-marca-forte" aria-hidden /> Filtros</h2>
+          <button type="button" aria-expanded={filtrosAbertos} aria-controls="master-filtros" onClick={() => setFiltrosAbertos(!filtrosAbertos)}
+            className="inline-flex min-h-8 items-center gap-2 text-sm font-bold text-tinta sm:hidden">
+            <SlidersHorizontal size={16} className="text-marca-forte" aria-hidden /> Filtros
+            <span className="text-[11px] font-semibold text-tinta-suave">{periodo}</span>
+            <ChevronDown size={15} className={filtrosAbertos ? "rotate-180" : ""} aria-hidden />
+          </button>
+          {temFiltro && <button type="button" className="text-xs font-bold text-marca-forte hover:underline" onClick={() => setFiltro({ de: hoje, ate: hoje, empresa: "", regime: "", plano: "", servico: "" })}>Limpar filtros</button>}
+        </div>
+        <div id="master-filtros" className={`min-w-0 gap-2.5 sm:grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 ${filtrosAbertos ? "grid" : "hidden"}`}>
         <Campo rotulo="De"><input className={campo} type="month" value={filtro.de} onChange={(e) => setFiltro({ ...filtro, de: e.target.value })} /></Campo>
         <Campo rotulo="Até"><input className={campo} type="month" value={filtro.ate} onChange={(e) => setFiltro({ ...filtro, ate: e.target.value })} /></Campo>
         <Campo rotulo="Cliente"><EmpresaSelect empresas={dados?.empresas ?? []} todas value={filtro.empresa} onChange={(empresa) => setFiltro({ ...filtro, empresa })} /></Campo>
@@ -163,12 +179,15 @@ export function GestaoMaster({ hoje, diretoria }: { hoje: string; diretoria: boo
             )).map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
           </select>
         </Campo>)}
+        </div>
       </section>}
       {aba === "apuracao" && <section className={`${painel} max-w-sm`}>
+        <div className="mb-3"><TituloSecao icone={CalendarDays} titulo="Período da apuração" /></div>
         <Campo rotulo="Competência"><input className={campo} type="month" value={mesApuracao} onChange={(e) => setMesApuracao(e.target.value)} /></Campo>
       </section>}
       {carregando && <p role="status" className="text-sm text-tinta-suave">Consultando a carteira…</p>}
-      {aba === "painel" && dados && !carregando && <Indicadores apuracoes={cotas} />}
+      {aba === "painel" && dados && !carregando && <Indicadores apuracoes={cotas} temCatalogo={dados.ofertas.some((oferta) => oferta.ativa)}
+        temContratos={dados.contratos.length > 0} onCatalogo={() => abrir("catalogo")} onContratos={() => abrir("contratos")} />}
       {aba === "catalogo" && dados && <Catalogo ofertas={dados.ofertas} salvar={salvar} ocupado={ocupado} />}
       {aba === "contratos" && dados && <Contratos dados={dados} hoje={hoje} salvar={salvar} ocupado={ocupado} />}
       {aba === "apuracao" && apuracao && !carregando && <ApuracaoMensal key={apuracao.competencia} apuracao={apuracao} hoje={hoje} salvar={salvar} ocupado={ocupado} />}
@@ -176,67 +195,16 @@ export function GestaoMaster({ hoje, diretoria }: { hoje: string; diretoria: boo
   </div>;
 }
 
-function Indicadores({ apuracoes }: { apuracoes: Apuracao[] }) {
-  const linhas = apuracoes.flatMap((mes) => mes.linhas);
-  const totais = resumirLinhasMaster(linhas);
-  const fim = apuracoes.at(-1);
-  const ativos = fim?.linhas.filter((l) => l.tipo === "RECORRENTE") ?? [];
-  const novos = apuracoes.reduce((total, mes) => total + mes.linhas.filter((l) => l.inicio === mes.competencia).length, 0);
-  const encerrados = apuracoes.reduce((total, mes) => total + mes.linhas.filter((l) => l.tipo === "RECORRENTE" && l.fim === mes.competencia).length, 0);
-  const cards: [string, string | number][] = [
-    ["Clientes ativos no último mês", new Set(ativos.map((l) => l.empresaId)).size],
-    ["Contratos recorrentes ativos no último mês", ativos.length],
-    ["Novas contratações", novos], ["Encerramentos recorrentes", encerrados],
-    ["Faturamento recorrente", dinheiro(totais.recorrente)], ["Faturamento pontual", dinheiro(totais.pontual)],
-    ["Faturamento total", dinheiro(totais.faturamento)], ["Custos", dinheiro(totais.custo)],
-    ["Resultado", dinheiro(totais.resultado)], ["Margem", percent.format(totais.margem)], ["Ticket médio por cliente", dinheiro(totais.ticket)],
-  ];
-  return <>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-6">
-      {cards.map(([nome, total]) => <section key={nome} className={painel}>
-        <p className="text-xs font-medium text-tinta-suave">{nome}</p><p className="mt-2 text-lg font-semibold tabular-nums text-tinta">{total}</p>
-      </section>)}
-    </div>
-    <section className={`${painel} grid gap-3`}>
-      <h2 className="font-semibold text-tinta">Evolução por competência</h2>
-      <Tabela colunas={["Competência", "Clientes atendidos", "Recorrente", "Pontual", "Faturamento", "Custo", "Resultado", "Margem", "Situação"]}>
-        {apuracoes.map((mes) => {
-          const r = resumirLinhasMaster(mes.linhas);
-          return <tr key={mes.competencia}>
-            {[competenciaBR(mes.competencia), r.clientes, dinheiro(r.recorrente), dinheiro(r.pontual), dinheiro(r.faturamento),
-              dinheiro(r.custo), dinheiro(r.resultado), percent.format(r.margem), mes.fechadoEm ? "Fechada" : "Em apuração"
-            ].map((valor, i) => <Celula key={i}>{valor}</Celula>)}
-          </tr>;
-        })}
-      </Tabela>
-    </section>
-    <div className="grid gap-4 xl:grid-cols-2">
-      <Demonstrativo titulo="Por regime tributário" linhas={linhas} agrupar={(l) => regimeBR(l.regime)} />
-      <Demonstrativo titulo="Por plano" linhas={linhas.filter((l) => l.categoria === "PLANO")} agrupar={(l) => l.nome} />
-      <Demonstrativo titulo="Por serviço ou produto" linhas={linhas.filter((l) => l.categoria !== "PLANO")} agrupar={(l) => l.nome} />
-    </div>
-  </>;
-}
-
-function Demonstrativo({ titulo, linhas, agrupar }: { titulo: string; linhas: LinhaMaster[]; agrupar: (l: LinhaMaster) => string }) {
-  const grupos = new Map<string, LinhaMaster[]>();
-  for (const linha of linhas) {
-    const chave = agrupar(linha);
-    const grupo = grupos.get(chave);
-    if (grupo) grupo.push(linha);
-    else grupos.set(chave, [linha]);
-  }
-  return <section className={`${painel} grid gap-3`}>
-    <h2 className="font-semibold text-tinta">{titulo}</h2>
-    {!grupos.size ? <p className="text-sm text-tinta-suave">Nenhum lançamento neste recorte.</p> :
-      <Tabela colunas={["Grupo", "Faturamento", "Custo", "Resultado", "Margem"]}>
-        {Array.from(grupos, ([nome, itens]) => {
-          const r = resumirLinhasMaster(itens);
-          return <tr key={nome}><Celula>{nome}</Celula><Celula>{dinheiro(r.faturamento)}</Celula>
-            <Celula>{dinheiro(r.custo)}</Celula><Celula>{dinheiro(r.resultado)}</Celula><Celula>{percent.format(r.margem)}</Celula></tr>;
-        })}
-      </Tabela>}
-  </section>;
+function Grafismo() {
+  return <svg className={styles.grafismo} viewBox="0 0 610 160" preserveAspectRatio="xMaxYMid slice" fill="none" aria-hidden="true">
+    <g stroke="#f3ae82" strokeOpacity=".24">
+      <path d="M248 0v160m49-160v160m49-160v160m49-160v160m49-160v160m49-160v160m49-160v160m49-160v160M205 30h405M205 63h405M205 96h405M205 129h405" />
+      <circle cx="543" cy="70" r="103" /><circle cx="543" cy="70" r="79" /><circle cx="543" cy="70" r="55" />
+    </g>
+    <path d="M251 124l77-22 67 9 68-49 54 11 79-45" stroke="#ffb382" strokeOpacity=".65" strokeWidth="2" />
+    <path d="M251 124l77-22 67 9 68-49 54 11 79-45v132H251z" fill="#ee7b3d" fillOpacity=".1" />
+    <g fill="#ffd1ae"><circle cx="328" cy="102" r="3" /><circle cx="395" cy="111" r="3" /><circle cx="463" cy="62" r="3" /><circle cx="517" cy="73" r="3" /></g>
+  </svg>;
 }
 
 function Valores({ venda = 0, custo = 0 }: { venda?: number; custo?: number }) {
@@ -248,6 +216,13 @@ function Valores({ venda = 0, custo = 0 }: { venda?: number; custo?: number }) {
 
 function valoresDoFormulario(form: FormData) {
   return { venda: Math.round(Number(form.get("venda")) * 100), custo: Math.round(Number(form.get("custo")) * 100) };
+}
+
+function Situacao({ children, tom }: { children: string; tom: "verde" | "laranja" | "neutro" }) {
+  const fundo = { verde: "bg-[#e7f6ee] text-[#166345]", laranja: "bg-[#fff1e6] text-[#9e380b]", neutro: "bg-[#eef0f5] text-[#515d72]" };
+  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold ${fundo[tom]}`}>
+    <span className="size-1.5 rounded-full bg-current" aria-hidden />{children}
+  </span>;
 }
 
 function Catalogo({ ofertas, salvar, ocupado }: { ofertas: Oferta[]; salvar: Salvar; ocupado: boolean }) {
@@ -263,8 +238,8 @@ function Catalogo({ ofertas, salvar, ocupado }: { ofertas: Oferta[]; salvar: Sal
   }
   return <section className={`${painel} grid gap-4`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-semibold text-tinta">Planos, produtos e serviços</h2>
-      <button type="button" className={primario} onClick={() => setForm("nova")}>Nova oferta</button>
+      <TituloSecao titulo="Planos, produtos e serviços" icone={PackageOpen} descricao="Valores padrão de venda e custo para novas contratações." />
+      <button type="button" className={primario} onClick={() => setForm("nova")}><Plus size={16} aria-hidden />Nova oferta</button>
     </div>
     {form && <form key={oferta?.id ?? "nova"} onSubmit={enviar} className="rounded-xl border border-hairline bg-fundo p-4">
       <fieldset disabled={ocupado} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -287,11 +262,12 @@ function Catalogo({ ofertas, salvar, ocupado }: { ofertas: Oferta[]; salvar: Sal
     </form>}
     {ofertas.length ? <Tabela colunas={["Nome", "Categoria", "Tipo", "Venda padrão", "Custo padrão", "Situação", "Ações"]}>
       {ofertas.map((item) => <tr key={item.id}>
-        <Celula>{item.nome}</Celula><Celula>{categorias[item.categoria]}</Celula><Celula>{tipos[item.tipo]}</Celula>
+        <Celula><strong className="font-bold">{item.nome}</strong></Celula><Celula>{categorias[item.categoria]}</Celula><Celula>{tipos[item.tipo]}</Celula>
         <Celula>{dinheiro(item.venda)}</Celula><Celula>{dinheiro(item.custo)}</Celula>
-        <Celula>{item.ativa ? "Ativa" : "Inativa"}</Celula><Celula><button className={botao} type="button" onClick={() => setForm(item)}>Editar</button></Celula>
+        <Celula><Situacao tom={item.ativa ? "verde" : "neutro"}>{item.ativa ? "Ativa" : "Inativa"}</Situacao></Celula>
+        <Celula><button className={botao} type="button" onClick={() => setForm(item)}>Editar</button></Celula>
       </tr>)}
-    </Tabela> : <p className="text-sm text-tinta-suave">Cadastre a primeira oferta para começar a vincular contratos às empresas.</p>}
+    </Tabela> : !form && <EstadoVazio icone={PackageOpen} titulo="Nenhuma oferta cadastrada" descricao="Crie um plano, produto ou serviço para começar a vincular contratos às empresas." />}
   </section>;
 }
 
@@ -306,6 +282,7 @@ function Contratos({ dados, hoje, salvar, ocupado }: { dados: Dados; hoje: strin
   const contrato = dados.contratos.find((item) => item.id === acao?.id);
   const revisao = contrato?.revisoes[0];
   const registro = dados.contratos.find((item) => item.id === historico);
+  const contratosVisiveis = dados.contratos.filter((item) => !empresa || item.empresa.id === empresa);
   async function contratar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -321,9 +298,10 @@ function Contratos({ dados, hoje, salvar, ocupado }: { dados: Dados; hoje: strin
       acao.tipo === "encerrar" ? "Encerramento registrado." : "Revisão registrada.")) setAcao(null);
   }
   return <section className={`${painel} grid gap-4`}>
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-tinta">Carteira de contratos</h2>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <TituloSecao titulo="Carteira de contratos" icone={BriefcaseBusiness} descricao="Contratações recorrentes e pontuais vinculadas às empresas." />
       <button type="button" className={primario} onClick={() => { setNovo(crypto.randomUUID()); setAcao(null); }}
-        disabled={!dados.ofertas.some((item) => item.ativa) || !dados.empresas.length}>Nova contratação</button>
+        disabled={!dados.ofertas.some((item) => item.ativa) || !dados.empresas.length}><Plus size={16} aria-hidden />Nova contratação</button>
     </div>
     {novo && <form onSubmit={contratar} className="rounded-xl border border-hairline bg-fundo p-4">
       <fieldset disabled={ocupado} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -359,27 +337,28 @@ function Contratos({ dados, hoje, salvar, ocupado }: { dados: Dados; hoje: strin
       </fieldset>
     </form>}
     <div className="max-w-md"><Campo rotulo="Empresa"><EmpresaSelect empresas={dados.empresas} value={empresa} onChange={setEmpresa} todas /></Campo></div>
-    <Tabela colunas={["Empresa", "Contratado", "Venda", "Custo", "Vigência", "Situação", "Ações"]}>
-      {dados.contratos.filter((item) => !empresa || item.empresa.id === empresa).map((item) => {
+    {contratosVisiveis.length ? <Tabela colunas={["Empresa", "Contratado", "Venda", "Custo", "Vigência", "Situação", "Ações"]}>
+      {contratosVisiveis.map((item) => {
         const atual = item.revisoes.find((r) => r.competencia <= hoje) ?? item.revisoes.at(-1);
         if (!atual) return null;
         const situacao = item.inicio > hoje ? "Agendado" : atual.fim && atual.fim < hoje ? "Encerrado" : item.tipo === "PONTUAL" ? "Lançado" : "Vigente";
         return <tr key={item.id}>
-          <Celula>{item.empresa.razaoSocial}<br /><span className="text-xs text-tinta-suave">{item.empresa.cnpj ?? "Sem CNPJ"} · {regimeBR(item.empresa.regime)}</span></Celula>
-          <Celula>{atual.nome}<br /><span className="text-xs text-tinta-suave">{tipos[item.tipo]}</span></Celula>
+          <Celula><strong className="font-bold">{item.empresa.razaoSocial}</strong><br /><span className="text-xs text-tinta-suave">{item.empresa.cnpj ?? "Sem CNPJ"} · {regimeBR(item.empresa.regime)}</span></Celula>
+          <Celula><strong className="font-bold">{atual.nome}</strong><br /><span className="text-xs text-tinta-suave">{tipos[item.tipo]}</span></Celula>
           <Celula>{dinheiro(atual.venda)}</Celula><Celula>{dinheiro(atual.custo)}</Celula>
           <Celula>{competenciaBR(item.inicio)} · {atual.fim ? competenciaBR(atual.fim) : "Indeterminada"}</Celula>
-          <Celula>{situacao}</Celula>
+          <Celula><Situacao tom={situacao === "Encerrado" ? "neutro" : situacao === "Agendado" ? "laranja" : "verde"}>{situacao}</Situacao></Celula>
           <Celula><div className="flex flex-wrap gap-2">
             <button type="button" className={botao} onClick={() => { setAcao({ id: item.id, tipo: "reajustar" }); setNovo(null); }}>Revisar</button>
             {item.tipo === "RECORRENTE" && situacao !== "Encerrado" && <button type="button" className={botao} onClick={() => { setAcao({ id: item.id, tipo: "encerrar" }); setNovo(null); }}>Encerrar</button>}
-            <button type="button" className={botao} onClick={() => setHistorico(historico === item.id ? null : item.id)} aria-expanded={historico === item.id}>Histórico</button>
+            <button type="button" className={botao} onClick={() => setHistorico(historico === item.id ? null : item.id)} aria-expanded={historico === item.id}><History size={14} aria-hidden />Histórico</button>
           </div></Celula>
         </tr>;
       })}
-    </Tabela>
+    </Tabela> : !novo && <EstadoVazio icone={BriefcaseBusiness} titulo="Nenhum contrato encontrado"
+      descricao={empresa ? "A empresa selecionada ainda não tem contratos." : "Cadastre uma oferta ativa e vincule-a a uma empresa para registrar a primeira contratação."} />}
     {registro && <section className="space-y-2 rounded-lg border border-hairline p-3">
-      <h3 className="font-semibold text-tinta">Histórico · {registro.empresa.razaoSocial}</h3>
+      <h3 className="flex items-center gap-2 font-semibold text-tinta"><History size={16} className="text-marca-forte" aria-hidden />Histórico · {registro.empresa.razaoSocial}</h3>
       <Tabela colunas={["Ação", "Vigência da revisão", "Competência final", "Venda", "Custo", "Autor e data"]}>
         {registro.revisoes.map((r) => <tr key={r.id}><Celula>{r.acao}</Celula><Celula>{competenciaBR(r.competencia)}</Celula>
           <Celula>{r.fim ? competenciaBR(r.fim) : "Indeterminada"}</Celula><Celula>{dinheiro(r.venda)}</Celula><Celula>{dinheiro(r.custo)}</Celula>
@@ -421,12 +400,14 @@ function ApuracaoMensal({ apuracao, hoje, salvar, ocupado }: {
   const total = resumirLinhasMaster(apuracao.linhas);
   return <section className={`${painel} space-y-4`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 className="font-semibold text-tinta">Conferência de cobranças</h2>
-        <p className="mt-1 text-sm text-tinta-suave">{competenciaBR(apuracao.competencia)} · {apuracao.fechadoEm ? "Competência fechada" : "Em apuração"}</p>
-      </div>
+      <TituloSecao titulo="Conferência de cobranças" icone={Receipt} descricao={
+        <span className="inline-flex flex-wrap items-center gap-2">{competenciaBR(apuracao.competencia)}
+          <Situacao tom={apuracao.fechadoEm ? "verde" : "laranja"}>{apuracao.fechadoEm ? "Competência fechada" : "Em apuração"}</Situacao>
+        </span>
+      } />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={botao} onClick={() => exportarApuracao(apuracao)} disabled={!apuracao.linhas.length}>Exportar cobranças CSV</button>
-        {!apuracao.fechadoEm && apuracao.competencia <= hoje && <button type="button" className={primario} disabled={ocupado} onClick={() => setConfirmar(true)}>Fechar competência</button>}
+        <button type="button" className={botao} onClick={() => exportarApuracao(apuracao)} disabled={!apuracao.linhas.length}><ArrowDownToLine size={15} aria-hidden />Exportar cobranças CSV</button>
+        {!apuracao.fechadoEm && apuracao.competencia <= hoje && <button type="button" className={primario} disabled={ocupado} onClick={() => setConfirmar(true)}><LockKeyhole size={15} aria-hidden />Fechar competência</button>}
       </div>
     </div>
     {confirmar && !apuracao.fechadoEm && <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -438,7 +419,10 @@ function ApuracaoMensal({ apuracao, hoje, salvar, ocupado }: {
         <button type="button" className={botao} disabled={ocupado} onClick={() => setConfirmar(false)}>Cancelar</button>
       </div>
     </div>}
-    <p className="text-sm text-tinta-suave">{empresas.size} empresas · {apuracao.linhas.length} serviços · <strong className="text-tinta">{dinheiro(total.faturamento)} a cobrar</strong></p>
+    <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-[#f5dfd0] bg-[#fff7f0] px-4 py-3">
+      <div><p className="text-xs font-semibold text-tinta-suave">Total a cobrar</p><p className="mt-1 text-xl font-bold tracking-tight tabular-nums text-tinta">{dinheiro(total.faturamento)}</p></div>
+      <p className="text-xs font-semibold text-tinta-suave">{empresas.size} empresas · {apuracao.linhas.length} serviços</p>
+    </div>
     {empresas.size ? <Tabela colunas={["Cliente", "Serviços da competência", "Total a cobrar"]}>
       {Array.from(empresas.entries()).sort(([, a], [, b]) => a[0].empresa.localeCompare(b[0].empresa, "pt-BR")).map(([id, linhas]) =>
         <tr key={id}>
@@ -447,7 +431,7 @@ function ApuracaoMensal({ apuracao, hoje, salvar, ocupado }: {
           <Celula><strong>{dinheiro(resumirLinhasMaster(linhas).faturamento)}</strong></Celula>
         </tr>
       )}
-    </Tabela> : <p className="text-sm text-tinta-suave">Nenhum serviço a cobrar nesta competência.</p>}
+    </Tabela> : <EstadoVazio icone={Receipt} titulo="Nenhum serviço a cobrar" descricao="As cobranças desta competência aparecem quando houver serviços lançados ou contratos vigentes." />}
   </section>;
 }
 
@@ -492,8 +476,7 @@ function Documentos({ empresas }: { empresas: Empresa[] }) {
   }
 
   return <section className={`${painel} grid gap-4`}>
-    <div><h2 className="font-semibold text-tinta">Documentos internos por empresa</h2>
-      <p className="mt-1 text-sm text-tinta-suave">Arquivos disponíveis apenas na Gestão Master.</p></div>
+    <TituloSecao titulo="Documentos internos por empresa" icone={FileLock2} descricao="Arquivos disponíveis apenas na Gestão Master." />
     <fieldset disabled={ocupado} className="max-w-md">
       <Campo rotulo="Empresa"><EmpresaSelect empresas={empresas} value={empresaId} onChange={(id) => {
         setEmpresaId(id); setRegistros([]); setErro(""); setAviso("");
@@ -508,18 +491,19 @@ function Documentos({ empresas }: { empresas: Empresa[] }) {
             {CATEGORIAS_DOCUMENTO.map((tipo) => <option key={tipo}>{tipo}</option>)}
           </select></Campo>
           <Campo rotulo="Arquivo (até 10 MB)"><input className={campo + " py-2"} type="file" name="arquivo" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.png,.jpg,.jpeg" required /></Campo>
-          <div><button className={primario}>{ocupado ? "Anexando…" : "Anexar documento"}</button></div>
+          <div><button className={primario}><Upload size={15} aria-hidden />{ocupado ? "Anexando…" : "Anexar documento"}</button></div>
         </fieldset>
       </form>
       {carregando ? <p role="status" className="text-sm text-tinta-suave">Consultando documentos…</p> :
         registros.length ? <Tabela colunas={["Documento", "Categoria", "Anexado por", "Ações"]}>
           {registros.map((doc) => <tr key={doc.id}>
-            <Celula>{doc.nome}<br /><span className="text-xs text-tinta-suave">{Math.max(1, Math.round(doc.tamanho / 1024))} KB</span></Celula>
+            <Celula><span className="flex items-center gap-2 font-bold"><FileText size={15} className="shrink-0 text-marca-forte" aria-hidden />{doc.nome}</span>
+              <span className="text-xs text-tinta-suave">{Math.max(1, Math.round(doc.tamanho / 1024))} KB</span></Celula>
             <Celula>{doc.categoria}</Celula>
             <Celula>{doc.autor} · {new Date(doc.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</Celula>
-            <Celula><a className={botao} href={`/api/master/documentos/${encodeURIComponent(doc.id)}`}>Baixar</a></Celula>
+            <Celula><a className={botao} href={`/api/master/documentos/${encodeURIComponent(doc.id)}`}><ArrowDownToLine size={15} aria-hidden />Baixar</a></Celula>
           </tr>)}
-        </Tabela> : <p className="text-sm text-tinta-suave">Nenhum documento interno para esta empresa.</p>}
+        </Tabela> : <EstadoVazio icone={FileLock2} titulo="Nenhum documento nesta empresa" descricao="Use o formulário acima para arquivar um documento interno." />}
     </>}
   </section>;
 }
