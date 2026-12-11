@@ -1028,6 +1028,8 @@ model Empresa {
   apuracoes       TarefaApuracao[]
   processos       ProcessoLegalizacao[]
   regimeHistorico EmpresaRegimeHistorico[]
+  contratosMaster MasterContrato[]
+  documentosMaster MasterDocumento[]
 
   documentosFiscais       DocumentoFiscal[]
   arquivosFiscaisIgnorados ArquivoFiscalIgnorado[]
@@ -1045,6 +1047,85 @@ model Empresa {
   @@index([razaoSocial])
   @@index([grupo])
   @@map("empresa")
+}
+
+model MasterOferta {
+  id        String @id @default(cuid())
+  nome      String
+  categoria String
+  tipo      String
+  venda     Int
+  custo     Int
+  ativa     Boolean @default(true)
+  contratos MasterContrato[]
+
+  @@map("master_oferta")
+}
+
+model MasterContrato {
+  id          String @id @default(cuid())
+  empresaId   String @map("empresa_id")
+  ofertaId    String @map("oferta_id")
+  inicio      String @db.VarChar(7)
+  tipo        String
+  empresa     Empresa @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  oferta      MasterOferta @relation(fields: [ofertaId], references: [id], onDelete: Restrict)
+  revisoes    MasterContratoRevisao[]
+
+  @@index([empresaId])
+  @@index([ofertaId])
+  @@index([inicio])
+  @@map("master_contrato")
+}
+
+model MasterContratoRevisao {
+  id          Int @id @default(autoincrement())
+  contratoId  String @map("contrato_id")
+  competencia String @db.VarChar(7)
+  fim         String? @db.VarChar(7)
+  nome        String
+  categoria   String
+  venda       Int
+  custo       Int
+  acao        String
+  autor       String
+  criadoEm    DateTime @default(now()) @map("criado_em")
+  contrato    MasterContrato @relation(fields: [contratoId], references: [id], onDelete: Restrict)
+
+  @@index([contratoId, competencia, id])
+  @@map("master_contrato_revisao")
+}
+
+model MasterFechamento {
+  competencia String @id @db.VarChar(7)
+  linhas      Json
+  autor       String
+  fechadoEm   DateTime @default(now()) @map("fechado_em")
+
+  @@map("master_fechamento")
+}
+
+model MasterDocumento {
+  id         String @id @default(cuid())
+  empresaId  String @map("empresa_id")
+  categoria  String
+  nome       String
+  tamanho    Int
+  conteudo   Bytes
+  autor      String
+  criadoEm   DateTime @default(now()) @map("criado_em")
+  empresa    Empresa @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+
+  @@index([empresaId, criadoEm])
+  @@map("master_documento")
+}
+
+model MasterTentativa {
+  chave    String @id
+  total    Int
+  expiraEm DateTime @map("expira_em")
+
+  @@map("master_tentativa")
 }
 
 /// Linha do tempo do regime tributário da empresa.

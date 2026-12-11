@@ -436,6 +436,12 @@ export async function DELETE(
         { status: 400 }
       );
     }
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2003") {
+      return NextResponse.json(
+        { error: "A empresa possui registros vinculados que precisam ser preservados. Você pode inativar o cadastro em Empresas." },
+        { status: 409 }
+      );
+    }
     console.error("Erro ao excluir empresa:", error);
     return NextResponse.json(
       { error: "Erro interno ao excluir empresa." },
