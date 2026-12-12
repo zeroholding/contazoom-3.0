@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePapel, PAPEL, PAPEIS_INTERNOS } from "@/lib/api-guard";
-import { cifrarCertificado, ErroCertificado, lerCertificadoPfx, LIMITE_CERTIFICADO } from "@/lib/certificado-pfx";
+import { cifrarCertificado, ErroCertificado, lerCertificadoPfx, LIMITE_CERTIFICADO, nomeSeguroCertificado } from "@/lib/certificado-pfx";
 import prisma from "@/lib/prisma";
 
 const papeis = [PAPEL.ADMIN, PAPEL.CONTABIL];
 const campos = {
   id: true, titular: true, documento: true, emissor: true, numeroSerie: true,
-  validoDe: true, validoAte: true, nomeArquivo: true, cadastradoEm: true,
+  validoDe: true, validoAte: true, cadastradoEm: true,
   empresa: { select: { id: true, razaoSocial: true } },
   responsavel: { select: { id: true, name: true, email: true } },
 } as const;
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
     const dados = await lerCertificadoPfx(bytes, senha);
     const certificado = await prisma.certificadoDigital.create({
       data: { ...dados, id, empresaId, responsavelId, cadastradoPor: sessao.email,
-        nomeArquivo: arquivo.name.replace(/[/\\\x00-\x1f\x7f]/g, "_"), arquivoCifrado: new Uint8Array(arquivoCifrado) },
+        nomeArquivo: nomeSeguroCertificado(id, arquivo.name), arquivoCifrado: new Uint8Array(arquivoCifrado) },
       select: campos,
     });
     return responder(certificado, 201);

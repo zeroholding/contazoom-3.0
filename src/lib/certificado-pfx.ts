@@ -6,6 +6,11 @@ import { join } from "node:path";
 
 export const LIMITE_CERTIFICADO = 1024 * 1024;
 
+export function nomeSeguroCertificado(id: string, nomeOriginal: string) {
+  const extensao = /\.p12$/i.test(nomeOriginal) ? "p12" : "pfx";
+  return `certificado-${id.replace(/[^a-z\d-]/gi, "")}.${extensao}`;
+}
+
 export class ErroCertificado extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }

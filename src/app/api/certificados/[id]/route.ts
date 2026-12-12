@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PAPEL, requirePapel } from "@/lib/api-guard";
-import { decifrarCertificado, ErroCertificado } from "@/lib/certificado-pfx";
+import { decifrarCertificado, ErroCertificado, nomeSeguroCertificado } from "@/lib/certificado-pfx";
 import prisma from "@/lib/prisma";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -13,7 +13,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     });
     if (!item) return NextResponse.json({ error: "Certificado não encontrado." }, { status: 404 });
     const bytes = decifrarCertificado(item.arquivoCifrado, id);
-    const nome = encodeURIComponent(item.nomeArquivo).replace(/['()*]/g, (letra) => "%" + letra.charCodeAt(0).toString(16));
+    const nome = nomeSeguroCertificado(id, item.nomeArquivo);
     return new Response(new Uint8Array(bytes), { headers: {
       "Content-Type": "application/octet-stream",
       "Content-Disposition": "attachment; filename*=UTF-8''" + nome,
