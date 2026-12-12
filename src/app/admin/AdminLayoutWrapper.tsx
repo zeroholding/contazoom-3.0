@@ -57,6 +57,7 @@ const ROTULO_ROTA: Record<string, string> = {
   "/admin/tarefas/auditoria": "Auditoria",
   "/admin/formulario": "Formulários de abertura",
   "/admin/empresas": "Empresas",
+  "/admin/certificados": "Certificados Digitais",
 };
 
 /**
@@ -80,6 +81,7 @@ const SUBTITULO_ROTA: Record<string, string> = {
   "/admin/tarefas/auditoria": "Histórico de alterações com autor e horário",
   "/admin/formulario": "Formulários enviados pelos clientes em /formulario",
   "/admin/empresas": "Carteira de empresas e regime tributário",
+  "/admin/certificados": "Controle de validade dos certificados dos clientes",
 };
 
 /**

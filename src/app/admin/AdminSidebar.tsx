@@ -12,6 +12,7 @@ import {
   ChevronRight,
   FileSpreadsheet,
   FileText,
+  FileKey2,
   FolderOpen,
   ClipboardList,
   Calculator,
@@ -26,7 +27,7 @@ import {
 import { useSessao } from "@/hooks/useSessao";
 import { useCelular } from "@/hooks/useMediaQuery";
 import { travarRolagem } from "@/lib/trava-rolagem";
-import { papelLabel } from "@/lib/papeis";
+import { PAPEL, papelLabel } from "@/lib/papeis";
 import { iniciais } from "@/app/components/views/ui/tarefas/formato";
 import BuscaEmpresa, { ROTA_BUSCA } from "./BuscaEmpresa";
 
@@ -90,6 +91,7 @@ const GESTAO: Folha[] = [
   { href: "/admin/documentos", texto: "Enviar Documentos", icone: FolderOpen },
   { href: "/admin/auditoria-documentos", texto: "Auditoria Docs", icone: FileText },
 ];
+const CERTIFICADOS: Folha = { href: "/admin/certificados", texto: "Certificados Digitais", icone: FileKey2 };
 
 const MASTER: Folha = { href: "/admin/master", texto: "Gestão Master", icone: LockKeyhole };
 
@@ -646,6 +648,12 @@ export default function AdminSidebar({
             ),
           )}
         </ul>
+
+        {(sessao?.papel === PAPEL.ADMIN || sessao?.papel === PAPEL.CONTABIL) && (
+          <ul className="mt-0.5">
+            <ItemLink item={CERTIFICADOS} ativo={estaAtivo(CERTIFICADOS.href)} collapsed={collapsed} />
+          </ul>
+        )}
 
         <Divisoria />
 

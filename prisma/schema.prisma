@@ -13,6 +13,7 @@ model User {
   email               String               @unique @db.Citext
   passwordHash        String               @map("password_hash")
   acessoMaster        MasterAcesso?
+  certificadosResponsavel CertificadoDigital[] @relation("CertificadoResponsavel")
   country             String?              @db.VarChar(2)
   role                String               @default("USER")
   createdAt           DateTime             @default(now()) @map("created_at")
@@ -1030,6 +1031,7 @@ model Empresa {
   processos       ProcessoLegalizacao[]
   regimeHistorico EmpresaRegimeHistorico[]
   contratosMaster MasterContrato[]
+  certificadosDigitais CertificadoDigital[]
   documentosMaster MasterDocumento[]
 
   documentosFiscais       DocumentoFiscal[]
@@ -1048,6 +1050,29 @@ model Empresa {
   @@index([razaoSocial])
   @@index([grupo])
   @@map("empresa")
+}
+
+model CertificadoDigital {
+  id             String   @id @default(cuid())
+  empresaId      String   @map("empresa_id")
+  responsavelId  String?  @map("responsavel_id")
+  titular        String
+  documento      String?
+  emissor        String
+  numeroSerie    String   @map("numero_serie")
+  fingerprint    String
+  validoDe       DateTime @map("valido_de")
+  validoAte      DateTime @map("valido_ate")
+  nomeArquivo    String   @map("nome_arquivo")
+  arquivoCifrado Bytes    @map("arquivo_cifrado")
+  cadastradoPor  String   @map("cadastrado_por")
+  cadastradoEm   DateTime @default(now()) @map("cadastrado_em")
+  empresa        Empresa  @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  responsavel    User?    @relation("CertificadoResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
+
+  @@unique([empresaId, fingerprint])
+  @@index([validoAte])
+  @@map("certificado_digital")
 }
 
 model MasterOferta {
