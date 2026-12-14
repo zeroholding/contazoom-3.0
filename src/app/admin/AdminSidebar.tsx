@@ -22,6 +22,7 @@ import {
   Building2,
   History,
   UserRound,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { useSessao } from "@/hooks/useSessao";
@@ -91,6 +92,7 @@ const GESTAO: Folha[] = [
   { href: "/admin/documentos", texto: "Enviar Documentos", icone: FolderOpen },
   { href: "/admin/auditoria-documentos", texto: "Auditoria Docs", icone: FileText },
 ];
+const FINANCEIRO_ESCRITORIO: Folha = { href: "/admin/financeiro-escritorio", texto: "Financeiro do Escritório", icone: Wallet };
 const CERTIFICADOS: Folha = { href: "/admin/certificados", texto: "Certificados Digitais", icone: FileKey2 };
 
 const MASTER: Folha = { href: "/admin/master", texto: "Gestão Master", icone: LockKeyhole };
@@ -661,6 +663,9 @@ export default function AdminSidebar({
         <ul className="space-y-0.5">
           {sessao?.acessoMaster && (
             <ItemLink item={MASTER} ativo={estaAtivo(MASTER.href)} collapsed={collapsed} />
+          )}
+          {sessao?.papel === PAPEL.ADMIN && (
+            <ItemLink item={FINANCEIRO_ESCRITORIO} ativo={estaAtivo(FINANCEIRO_ESCRITORIO.href)} collapsed={collapsed} />
           )}
           {GESTAO.map((item) => (
             <ItemLink

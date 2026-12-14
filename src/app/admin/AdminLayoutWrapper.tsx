@@ -48,6 +48,7 @@ const ROTA_ACESSOS = "/admin";
 const ROTULO_ROTA: Record<string, string> = {
   "/admin": "Usuários",
   "/admin/master": "Gestão Master",
+  "/admin/financeiro-escritorio": "Financeiro do Escritório",
   "/admin/documentos": "Enviar documentos",
   "/admin/auditoria-documentos": "Auditoria de documentos",
   "/admin/tarefas": "Tarefas",
@@ -71,6 +72,7 @@ const ROTULO_ROTA: Record<string, string> = {
 const SUBTITULO_ROTA: Record<string, string> = {
   "/admin": "Perfis de acesso e contas da equipe",
   "/admin/master": "Contratos, resultados e apuração comercial",
+  "/admin/financeiro-escritorio": "Contas a pagar, vencimentos e extrato",
   "/admin/documentos": "Envio de documentos para os clientes",
   "/admin/auditoria-documentos": "Quem acessou e baixou cada documento",
   "/admin/tarefas": "Visão geral das apurações e dos processos",

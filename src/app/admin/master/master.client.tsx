@@ -192,6 +192,11 @@ export function GestaoMaster({ hoje, diretoria }: { hoje: string; diretoria: boo
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link href="/admin/financeiro-escritorio" className={botao}>
+            <Wallet size={15} className="text-marca-forte" aria-hidden />
+            Financeiro do Escritório
+            <ChevronRight size={14} aria-hidden />
+          </Link>
           {carregando && dados && (
             <span role="status" className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-fundo px-3 py-1.5 text-xs font-semibold text-tinta-suave">
               Atualizando…

@@ -700,6 +700,28 @@ model Categoria {
   @@map("categoria")
 }
 
+model EscritorioDespesa {
+  id              String    @id
+  descricao       String
+  fornecedor      String?
+  categoria       String
+  valorCentavos   Int       @map("valor_centavos")
+  vencimento      DateTime  @db.Date
+  observacao      String?
+  criadoPor       String    @map("criado_por")
+  criadoEm        DateTime  @default(now()) @map("criado_em")
+  atualizadoEm    DateTime  @updatedAt @map("atualizado_em")
+  pagoEm          DateTime? @map("pago_em") @db.Date
+  meioPagamento   String?   @map("meio_pagamento")
+  baixadoPor      String?   @map("baixado_por")
+  canceladoEm     DateTime? @map("cancelado_em")
+  canceladoPor    String?   @map("cancelado_por")
+
+  @@index([pagoEm, canceladoEm, vencimento])
+  @@index([canceladoEm])
+  @@map("escritorio_despesa")
+}
+
 model ContaPagar {
   id               String          @id @default(cuid())
   userId           String          @map("user_id")
