@@ -700,6 +700,38 @@ model Categoria {
   @@map("categoria")
 }
 
+model EscritorioCadastro {
+  id          String  @id @default(uuid())
+  tipo        String
+  nome        String
+  chave       String
+  documento   String?
+  tipoCusto   String? @map("tipo_custo")
+  ativo       Boolean @default(true)
+  categoriaId String? @map("categoria_id")
+  categoria   EscritorioCadastro? @relation("SubcategoriasEscritorio", fields: [categoriaId], references: [id], onDelete: Restrict)
+  subcategorias EscritorioCadastro[] @relation("SubcategoriasEscritorio")
+  fornecedores EscritorioDespesa[] @relation("FornecedorEscritorio")
+  categorias EscritorioDespesa[] @relation("CategoriaEscritorio")
+  despesasSubcategoria EscritorioDespesa[] @relation("SubcategoriaEscritorio")
+  formasPagamento EscritorioDespesa[] @relation("FormaEscritorio")
+  contasSaida EscritorioDespesa[] @relation("SaidaEscritorio")
+
+  @@unique([tipo, chave])
+  @@map("escritorio_cadastro")
+}
+
+model EscritorioAnexo {
+  id         String @id @default(uuid())
+  despesaId  String @map("despesa_id")
+  despesa    EscritorioDespesa @relation(fields: [despesaId], references: [id], onDelete: Cascade)
+  nome       String
+  conteudo   Bytes
+
+  @@index([despesaId])
+  @@map("escritorio_anexo")
+}
+
 model EscritorioDespesa {
   id              String    @id
   descricao       String
@@ -716,9 +748,30 @@ model EscritorioDespesa {
   baixadoPor      String?   @map("baixado_por")
   canceladoEm     DateTime? @map("cancelado_em")
   canceladoPor    String?   @map("cancelado_por")
+  competencia     DateTime? @db.Date
+  fornecedorId    String?   @map("fornecedor_id")
+  fornecedorCadastro EscritorioCadastro? @relation("FornecedorEscritorio", fields: [fornecedorId], references: [id], onDelete: Restrict)
+  categoriaId     String? @map("categoria_id")
+  categoriaCadastro EscritorioCadastro? @relation("CategoriaEscritorio", fields: [categoriaId], references: [id], onDelete: Restrict)
+  subcategoriaId  String? @map("subcategoria_id")
+  subcategoriaCadastro EscritorioCadastro? @relation("SubcategoriaEscritorio", fields: [subcategoriaId], references: [id], onDelete: Restrict)
+  subcategoria    String?
+  tipoCusto       String? @map("tipo_custo")
+  recorrente      Boolean @default(false)
+  formaPagamentoId String? @map("forma_pagamento_id")
+  formaPagamentoCadastro EscritorioCadastro? @relation("FormaEscritorio", fields: [formaPagamentoId], references: [id], onDelete: Restrict)
+  contaSaidaId    String? @map("conta_saida_id")
+  contaSaidaCadastro EscritorioCadastro? @relation("SaidaEscritorio", fields: [contaSaidaId], references: [id], onDelete: Restrict)
+  contaSaida      String? @map("conta_saida")
+  referencia      String?
+  chaveEnvio      String? @map("chave_envio")
+  anexos          EscritorioAnexo[]
 
   @@index([pagoEm, canceladoEm, vencimento])
   @@index([canceladoEm])
+  @@index([competencia])
+  @@index([vencimento, valorCentavos])
+  @@index([fornecedorId])
   @@map("escritorio_despesa")
 }
 

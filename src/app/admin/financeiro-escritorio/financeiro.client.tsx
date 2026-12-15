@@ -1,30 +1,30 @@
 "use client";
 
 import {
-  CalendarClock, Check, CircleAlert, CircleDollarSign, ClipboardList, Clock3,
-  History, Pencil, Plus, Receipt, Search, Tag, Wallet, X, type LucideIcon,
+  Archive, CalendarClock, Check, CircleAlert, ClipboardList, Clock3, History,
+  LayoutDashboard, Paperclip, Pencil, Plus, Receipt, Tag, X,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Modal } from "@/app/components/views/ui/tarefas/Modal";
-import { CATEGORIAS_ESCRITORIO, lerValorDespesa, MEIOS_PAGAMENTO, situacaoDespesa, somarDiasEscritorio, type DespesaEscritorio } from "@/lib/financeiro-escritorio";
+import {
+  normalizarEscritorio, situacaoDespesa, somarDiasEscritorio, type CadastroEscritorio, type DespesaEscritorio,
+} from "@/lib/financeiro-escritorio";
+import Cadastros from "./cadastros";
+import {
+  api, botao, Busca, campo, Campo, contagem, dataBr, dinheiro, ENDERECO, Escolha, gravar, mesBr, painel, principal, somar, Titulo,
+} from "./interface";
+import Lancamento from "./lancamento";
+import VisaoGeral from "./visao-geral";
 
-const ENDERECO = "/api/admin/financeiro-escritorio";
-const painel = "min-w-0 rounded-xl border border-hairline bg-superficie";
-const campo = "min-h-10 w-full min-w-0 rounded-lg border border-hairline-forte bg-superficie px-3 text-sm text-tinta";
-const botao = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-hairline-forte bg-superficie px-3 text-sm font-semibold text-tinta hover:bg-fundo disabled:opacity-50";
-const principal = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-marca-forte px-4 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-50";
-const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const dinheiro = (valor: number) => moeda.format(valor / 100);
 const local = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" });
-const dataBr = (valor: string) => valor.slice(0, 10).split("-").reverse().join("/");
-const somar = (contas: DespesaEscritorio[]) => contas.reduce((total, conta) => total + conta.valorCentavos, 0);
-const contagem = (total: number, singular: string, plural: string) => `${total} ${total === 1 ? singular : plural}`;
-const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-
-type Dados = { hoje: string; de: string; ate: string; contas: DespesaEscritorio[]; historico: DespesaEscritorio[]; categorias: string[] };
-type Edicao = { acao: "nova"; id: string } | { acao: "editar" | "pagar" | "cancelar"; item: DespesaEscritorio };
+const abas = [
+  ["visao", "Visão geral", LayoutDashboard], ["contas", "Contas a pagar", ClipboardList],
+  ["extrato", "Extrato histórico", History], ["cadastros", "Cadastros", Archive],
+] as const;
+type Aba = typeof abas[number][0];
+type Dados = { hoje: string; de: string; ate: string; contas: DespesaEscritorio[]; historico: DespesaEscritorio[]; categorias: string[]; cadastros: CadastroEscritorio[] };
+type Acao = { tipo: "pagar" | "cancelar"; item: DespesaEscritorio } | { tipo: "nova" } | { tipo: "editar"; item: DespesaEscritorio };
 type Filtro = "todas" | "vencidas" | "proximas";
-
 const situacoes = {
   prevista: { texto: "A vencer", classe: "bg-blue-50 text-blue-800", icone: Clock3 },
   hoje: { texto: "Vence hoje", classe: "bg-amber-50 text-amber-900", icone: CalendarClock },
@@ -33,53 +33,180 @@ const situacoes = {
   cancelada: { texto: "Cancelada", classe: "bg-slate-100 text-slate-700", icone: X },
 } as const;
 
-async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const resposta = await fetch(url, { cache: "no-store", ...init });
-  const dados = await resposta.json().catch(() => null);
-  if (!resposta.ok) throw new Error(dados?.error ?? "Não foi possível concluir a operação.");
-  return dados as T;
+function dataExtrato(item: DespesaEscritorio) {
+  return item.pagoEm ?? (item.canceladoEm ? local.format(new Date(item.canceladoEm)) : "");
 }
 
-function Campo({ nome, children, classe = "" }: { nome: string; children: ReactNode; classe?: string }) {
-  return <label className={`grid min-w-0 gap-1.5 text-xs font-semibold text-tinta-suave ${classe}`}>{nome}{children}</label>;
-}
-
-function Indicador({ rotulo, valor, detalhe, icone: Icone, cor }: {
-  rotulo: string; valor: string; detalhe: string; icone: LucideIcon; cor: string;
+function Baixa({ acao, dados, fechar, concluir }: {
+  acao: Extract<Acao, { tipo: "pagar" | "cancelar" }>; dados: Dados; fechar: () => void; concluir: (pagoEm: string) => void;
 }) {
-  return <div className={`${painel} p-4 sm:p-5`}>
-    <span className={`mb-3 grid size-9 place-items-center rounded-lg ${cor}`}><Icone size={18} aria-hidden /></span>
-    <p className="text-xs font-semibold text-tinta-suave">{rotulo}</p>
-    <p className="mt-1 break-words text-lg font-bold tracking-tight tabular-nums sm:text-2xl">{valor}</p>
-    <p className="mt-1 text-xs text-tinta-suave">{detalhe}</p>
-  </div>;
+  const [forma, setForma] = useState("");
+  const [saida, setSaida] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState("");
+  const cancelar = acao.tipo === "cancelar";
+
+  async function salvar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (ocupado) return;
+    const pagoEm = String(new FormData(evento.currentTarget).get("pagoEm") ?? "");
+    setOcupado(true);
+    setErro("");
+    try {
+      await gravar({ acao: acao.tipo, id: acao.item.id, pagoEm, formaPagamentoId: forma, contaSaidaId: saida });
+      concluir(pagoEm);
+    } catch (falha) {
+      setErro((falha as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return <Modal aberto titulo={cancelar ? "Cancelar conta" : "Registrar pagamento"} icone={cancelar ? "FileText" : "CheckCircle2"}
+    largura="md" onFechar={() => { if (!ocupado) fechar(); }}
+    rodape={<>
+      <button type="button" className={botao} disabled={ocupado} onClick={fechar}>Voltar</button>
+      <button type="submit" form="movimento-escritorio" className={principal} disabled={ocupado}>
+        {ocupado ? "Salvando…" : cancelar ? "Confirmar cancelamento" : "Confirmar pagamento"}
+      </button>
+    </>}>
+    <form id="movimento-escritorio" onSubmit={salvar}>
+      <fieldset disabled={ocupado} className="grid gap-3 sm:grid-cols-2">
+        <p className="rounded-lg bg-fundo p-3 text-sm font-semibold sm:col-span-2">{acao.item.descricao} · {dinheiro(acao.item.valorCentavos)}</p>
+        {cancelar ? <p className="text-sm text-tinta-suave sm:col-span-2">A conta ficará no extrato histórico como cancelada.</p> : <>
+          <Campo nome="Data do pagamento"><input name="pagoEm" type="date" min="2000-01-01" max={dados.hoje} required className={campo} defaultValue={dados.hoje} /></Campo>
+          <Escolha nome="Forma de pagamento" valor={forma} mudar={setForma} opcoes={dados.cadastros.filter((c) => c.tipo === "forma" && c.ativo)} obrigatorio />
+          <Escolha nome="Conta de saída" valor={saida} mudar={setSaida} opcoes={dados.cadastros.filter((c) => c.tipo === "saida" && c.ativo)} vazio="Não informada" />
+        </>}
+        {erro && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800 sm:col-span-2">{erro}</p>}
+      </fieldset>
+    </form>
+  </Modal>;
 }
 
-export default function FinanceiroEscritorio() {
-  const [aba, setAba] = useState<"contas" | "extrato">("contas");
-  const [dados, setDados] = useState<Dados | null>(null);
-  const [periodo, setPeriodo] = useState({ de: "", ate: "" });
-  const [periodoForm, setPeriodoForm] = useState({ de: "", ate: "" });
+function Lista({ dados, extrato, carregando, periodo, mudarPeriodo, abrir }: {
+  dados: Dados; extrato: boolean; carregando: boolean; periodo: { de: string; ate: string };
+  mudarPeriodo: (periodo: { de: string; ate: string }) => void; abrir: (acao: Acao) => void;
+}) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [busca, setBusca] = useState("");
   const [categoria, setCategoria] = useState("");
-  const [editor, setEditor] = useState<Edicao | null>(null);
-  const [ocupado, setOcupado] = useState(false);
+  const [periodoForm, setPeriodoForm] = useState(periodo);
+  const fim = somarDiasEscritorio(dados.hoje, 30);
+  const origem = extrato ? dados.historico : dados.contas;
+  const categorias = Array.from(new Set([...dados.categorias, ...dados.cadastros.filter((c) => c.tipo === "categoria").map((c) => c.nome)]))
+    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const termo = normalizarEscritorio(busca);
+  const linhas = origem.filter((item) => {
+    if (categoria && item.categoria !== categoria) return false;
+    if (!normalizarEscritorio([item.descricao, item.fornecedor, item.categoria, item.subcategoria, item.referencia].join(" ")).includes(termo)) return false;
+    const vencimento = item.vencimento.slice(0, 10);
+    return extrato || filtro === "todas" || (filtro === "vencidas" ? vencimento < dados.hoje : vencimento >= dados.hoje && vencimento <= fim);
+  });
+  if (extrato) linhas.sort((a, b) => dataExtrato(b).localeCompare(dataExtrato(a)));
+  const pagas = linhas.filter((item) => item.pagoEm);
+  const totalPago = somar(pagas);
+  const totais = new Map<string, number>();
+  for (const item of pagas) {
+    const chave = item.subcategoria ? item.categoria + " / " + item.subcategoria : item.categoria;
+    totais.set(chave, (totais.get(chave) ?? 0) + item.valorCentavos);
+  }
+  const grupos = Array.from(totais).sort((a, b) => b[1] - a[1]);
+
+  return <>
+    <Titulo titulo={extrato ? "Extrato histórico" : "Contas a pagar"} subtitulo={extrato ? "Pagamentos por data da baixa e lançamentos cancelados." : "Acompanhe as despesas em aberto do escritório."}
+      icone={extrato ? History : ClipboardList} />
+    <div className={painel + " grid gap-4 p-4 sm:p-5"}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-bold"><Receipt size={18} className="text-marca-forte" aria-hidden />{extrato ? "Movimentações do período" : "Vencimentos do escritório"}</h2>
+        {carregando ? <span role="status" className="text-xs text-tinta-suave">Atualizando…</span> :
+          <span className="text-xs text-tinta-suave">{contagem(linhas.length)}{!extrato && " · " + dinheiro(somar(linhas))}</span>}
+      </div>
+      {extrato && <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); mudarPeriodo(periodoForm); }}>
+        <Campo nome="De"><input className={campo} type="date" required max={periodoForm.ate || dados.hoje} value={periodoForm.de} onChange={(e) => setPeriodoForm({ ...periodoForm, de: e.target.value })} /></Campo>
+        <Campo nome="Até"><input className={campo} type="date" required min={periodoForm.de} max={dados.hoje} value={periodoForm.ate} onChange={(e) => setPeriodoForm({ ...periodoForm, ate: e.target.value })} /></Campo>
+        <button type="submit" className={botao} disabled={carregando}>Aplicar período</button>
+      </form>}
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full sm:w-72"><Busca legenda="Buscar lançamento" placeholder="Descrição, fornecedor ou referência" valor={busca} mudar={setBusca} /></div>
+        <Escolha nome="Categoria" valor={categoria} mudar={setCategoria} vazio="Todas as categorias" opcoes={categorias.map((c) => ({ id: c, nome: c }))} />
+        {!extrato && <Campo nome="Vencimento"><select className={campo} value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)}>
+          <option value="todas">Todos em aberto</option><option value="proximas">Próximos 30 dias</option><option value="vencidas">Vencidas</option>
+        </select></Campo>}
+      </div>
+    </div>
+    {extrato && grupos.length > 0 && <section className={painel + " grid gap-3 p-4 sm:p-5"}>
+      <div className="flex flex-wrap justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-bold"><Tag size={17} className="text-marca-forte" aria-hidden /> Pagamentos por categoria</h2>
+        <p className="text-sm font-bold tabular-nums">{dinheiro(totalPago)}</p>
+      </div>
+      <dl className="grid gap-x-6 gap-y-3 lg:grid-cols-2">
+        {grupos.map(([nome, valor]) => <div key={nome} className="grid gap-1">
+          <div className="flex items-baseline justify-between gap-2 text-xs"><dt className="font-semibold">{nome}</dt><dd className="shrink-0 tabular-nums">{dinheiro(valor)}</dd></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-marca-suave" aria-hidden><div className="h-full rounded-full bg-marca" style={{ width: valor / totalPago * 100 + "%" }} /></div>
+        </div>)}
+      </dl>
+    </section>}
+    <section aria-label={extrato ? "Lista do extrato" : "Lista de contas em aberto"} className={painel + " divide-y divide-hairline"}>
+      {!linhas.length && <p className="flex items-center gap-3 p-5 text-sm text-tinta-suave"><Receipt size={20} className="text-marca-forte" aria-hidden />
+        {extrato ? "Nenhuma movimentação no período e filtros selecionados." : "Nenhuma conta em aberto neste recorte."}</p>}
+      {linhas.map((item) => {
+        const { icone: Icone, texto, classe } = situacoes[situacaoDespesa(item, dados.hoje)];
+        return <article key={item.id} className="grid min-w-0 gap-3 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(110px,.8fr)_minmax(120px,.6fr)_auto] lg:items-center">
+          <div className="min-w-0">
+            <h3 className="break-words text-sm font-bold">{item.descricao}</h3>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 break-words text-xs text-tinta-suave"><Tag size={13} aria-hidden />
+              {[item.categoria, item.subcategoria, item.fornecedor].filter(Boolean).join(" · ")}</p>
+            <details className="mt-1 text-xs text-tinta-suave">
+              <summary className="cursor-pointer font-semibold text-marca-forte">Detalhes{item.anexos.length ? " · " + contagem(item.anexos.length, "anexo", "anexos") : ""}</summary>
+              <p className="mt-1">{item.tipoCusto === "fixo" ? "Custo fixo" : item.tipoCusto === "variavel" ? "Custo variável" : "Custo sem classificação"} · {item.recorrente ? "Recorrente" : "Avulsa"}</p>
+              {item.referencia && <p className="mt-1 break-words">Referência {item.referencia}</p>}
+              {item.observacao && <p className="mt-1 whitespace-pre-wrap break-words">{item.observacao}</p>}
+              {item.baixadoPor && <p className="mt-1 break-words">Baixa registrada por {item.baixadoPor}</p>}
+              {item.canceladoPor && <p className="mt-1 break-words">Cancelada por {item.canceladoPor}</p>}
+              {item.anexos.map((anexo) => <a key={anexo.id} href={ENDERECO + "?anexo=" + encodeURIComponent(anexo.id)}
+                className="mt-1 flex w-fit items-center gap-1.5 break-all font-semibold text-marca-forte hover:underline"><Paperclip size={13} className="shrink-0" aria-hidden />{anexo.nome}</a>)}
+            </details>
+          </div>
+          <div className="text-xs text-tinta-suave">
+            <p>{item.competencia ? "Competência " + mesBr(item.competencia) : "Sem competência"}</p>
+            <p className="mt-0.5">Vencimento <strong className="text-tinta">{dataBr(item.vencimento)}</strong></p>
+            {extrato && <p className="mt-0.5">{item.pagoEm ? "Pagamento " : "Cancelamento "}<strong className="text-tinta">{dataBr(dataExtrato(item))}</strong></p>}
+            {item.meioPagamento && <p className="mt-0.5">{item.meioPagamento}{item.contaSaida ? " · " + item.contaSaida : ""}</p>}
+            {!item.meioPagamento && item.contaSaida && <p className="mt-0.5">{item.contaSaida}</p>}
+          </div>
+          <div><p className="text-sm font-bold tabular-nums">{dinheiro(item.valorCentavos)}</p>
+            <span className={`mt-1 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold ${classe}`}><Icone size={13} aria-hidden />{texto}</span></div>
+          {!extrato && <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            <button type="button" className={botao} onClick={() => abrir({ tipo: "pagar", item })}><Check size={15} className="text-emerald-700" aria-hidden /> Registrar pagamento</button>
+            <button type="button" className={botao} aria-label={"Editar " + item.descricao} title="Editar" onClick={() => abrir({ tipo: "editar", item })}><Pencil size={15} aria-hidden /></button>
+            <button type="button" className={botao} aria-label={"Cancelar " + item.descricao} title="Cancelar conta" onClick={() => abrir({ tipo: "cancelar", item })}><X size={15} aria-hidden /></button>
+          </div>}
+        </article>;
+      })}
+    </section>
+  </>;
+}
+
+export default function FinanceiroEscritorio() {
+  const [aba, setAba] = useState<Aba>("visao");
+  const [dados, setDados] = useState<Dados | null>(null);
+  const [periodo, setPeriodo] = useState({ de: "", ate: "" });
+  const [acao, setAcao] = useState<Acao | null>(null);
+  const [revisao, setRevisao] = useState(0);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
-  const [erroForm, setErroForm] = useState("");
   const [aviso, setAviso] = useState("");
-  const [revisao, setRevisao] = useState(0);
+  const raiz = useRef<HTMLDivElement>(null);
+  const tela = acao?.tipo === "nova" || acao?.tipo === "editar" ? acao.tipo : aba;
+
+  useEffect(() => { raiz.current?.scrollIntoView({ block: "start" }); }, [tela]);
 
   useEffect(() => {
     const controller = new AbortController();
-    setCarregando(true);
-    setErro("");
     const parametros = periodo.de ? "?" + new URLSearchParams(periodo) : "";
     api<Dados>(ENDERECO + parametros, { signal: controller.signal }).then((resposta) => {
-      if (controller.signal.aborted) return;
-      setDados(resposta);
-      setPeriodoForm({ de: resposta.de, ate: resposta.ate });
+      if (!controller.signal.aborted) setDados(resposta);
     }).catch((falha: Error) => {
       if (!controller.signal.aborted) setErro(falha.message);
     }).finally(() => {
@@ -88,191 +215,50 @@ export default function FinanceiroEscritorio() {
     return () => controller.abort();
   }, [periodo, revisao]);
 
-  function abrir(item: Edicao) {
-    setErroForm("");
-    setEditor(item);
+  function atualizar() {
+    setCarregando(true);
+    setErro("");
+    setRevisao((n) => n + 1);
   }
 
-  function fechar() {
-    if (!ocupado) setEditor(null);
-  }
-
-  async function salvar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    if (!editor || ocupado) return;
-    const form = new FormData(evento.currentTarget);
-    const corpo: Record<string, unknown> = { acao: editor.acao, id: editor.acao === "nova" ? editor.id : editor.item.id };
-    if (editor.acao === "nova" || editor.acao === "editar") {
-      const valor = lerValorDespesa(String(form.get("valor") ?? ""));
-      if (valor === null) { setErroForm("Informe um valor positivo com até duas casas decimais."); return; }
-      Object.assign(corpo, {
-        descricao: form.get("descricao"), fornecedor: form.get("fornecedor"), categoria: form.get("categoria"),
-        vencimento: form.get("vencimento"), observacao: form.get("observacao"), valorCentavos: valor,
-      });
-    } else if (editor.acao === "pagar") {
-      Object.assign(corpo, { pagoEm: form.get("pagoEm"), meioPagamento: form.get("meioPagamento") });
-    }
-    setOcupado(true);
-    setErroForm("");
+  function abrir(proxima: Acao) {
     setAviso("");
-    try {
-      await api(ENDERECO, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo),
-      });
-      setEditor(null);
-      setAviso(editor.acao === "pagar" ? "Pagamento registrado no extrato." : editor.acao === "cancelar" ? "Conta cancelada." : "Conta salva.");
-      setRevisao((n) => n + 1);
-    } catch (falha) {
-      setErroForm((falha as Error).message);
-    } finally {
-      setOcupado(false);
+    setAcao(proxima);
+  }
+
+  function concluir(pagoEm: string) {
+    setAviso(pagoEm ? "Pagamento registrado no extrato." : acao?.tipo === "cancelar" ? "Conta cancelada." : "Conta salva.");
+    if (pagoEm && (pagoEm < (periodo.de || dados?.de || "") || pagoEm > (periodo.ate || dados?.ate || ""))) {
+      setPeriodo({ de: pagoEm.slice(0, 7) + "-01", ate: pagoEm });
     }
+    setAba(pagoEm ? "extrato" : "contas");
+    setAcao(null);
+    atualizar();
   }
 
-  const hoje = dados?.hoje ?? "";
-  const contas = dados?.contas ?? [];
-  const historico = dados?.historico ?? [];
-  const vencidas = contas.filter((item) => item.vencimento.slice(0, 10) < hoje);
-  const proximas = hoje ? contas.filter((item) => item.vencimento.slice(0, 10) >= hoje && item.vencimento.slice(0, 10) <= somarDiasEscritorio(hoje, 30)) : [];
-  const categorias = Array.from(new Set([...CATEGORIAS_ESCRITORIO, ...(dados?.categorias ?? [])])).sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const termo = normalizar(busca.trim());
-  const origem = aba === "extrato" ? historico : filtro === "vencidas" ? vencidas : filtro === "proximas" ? proximas : contas;
-  const visiveis = origem.filter((item) => (!categoria || item.categoria === categoria) &&
-    normalizar([item.descricao, item.fornecedor, item.categoria].join(" ")).includes(termo));
-  function dataExtrato(item: DespesaEscritorio) {
-    return item.pagoEm ?? (item.canceladoEm ? local.format(new Date(item.canceladoEm)) : "");
-  }
-  const linhas = aba === "contas" ? visiveis : [...visiveis].sort((a, b) => dataExtrato(b).localeCompare(dataExtrato(a)));
-  const pagos = linhas.filter((item) => item.pagoEm);
-  const totalPago = somar(pagos);
-  const totais = new Map<string, number>();
-  for (const item of pagos) totais.set(item.categoria, (totais.get(item.categoria) ?? 0) + item.valorCentavos);
-  const grupos = Array.from(totais).sort((a, b) => b[1] - a[1]);
-  const alvo = editor && editor.acao !== "nova" ? editor.item : null;
-  const titulo = editor?.acao === "nova" ? "Nova conta a pagar" : editor?.acao === "editar" ? "Editar conta" : editor?.acao === "pagar" ? "Registrar pagamento" : "Cancelar conta";
-
-  return <div className="mx-auto grid max-w-[1480px] gap-4 p-4 text-tinta sm:p-6">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-marca-suave text-marca-forte"><Wallet size={22} aria-hidden /></span>
-        <div><h1 className="text-xl font-bold tracking-tight sm:text-2xl">Despesas do escritório</h1>
-          <p className="mt-0.5 text-xs text-tinta-suave sm:text-sm">Planeje vencimentos e consulte os pagamentos realizados.</p></div>
-      </div>
-      <button type="button" className={principal} disabled={!dados} onClick={() => abrir({ acao: "nova", id: crypto.randomUUID() })}>
-        <Plus size={17} aria-hidden /> Nova conta a pagar
-      </button>
-    </header>
-    {erro && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{erro}
-      {" "}<button type="button" className="font-semibold underline" onClick={() => setRevisao((n) => n + 1)}>Tentar novamente</button></p>}
+  return <div ref={raiz} className="mx-auto grid max-w-[1600px] gap-4 p-4 text-tinta sm:p-6">
+    {erro && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{erro}{" "}
+      <button type="button" className="font-semibold underline" onClick={atualizar}>Tentar novamente</button></p>}
     {aviso && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{aviso}</p>}
-    {dados && <>
-      <div className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
-        <Indicador rotulo="Em aberto" valor={dinheiro(somar(contas))} detalhe={contagem(contas.length, "conta pendente", "contas pendentes")} icone={Wallet} cor="bg-marca-suave text-marca-forte" />
-        <Indicador rotulo="Vencidas" valor={dinheiro(somar(vencidas))} detalhe={contagem(vencidas.length, "conta em atraso", "contas em atraso")} icone={CircleAlert} cor="bg-rose-50 text-rose-700" />
-        <Indicador rotulo="Próximos 30 dias" valor={dinheiro(somar(proximas))} detalhe={`${contagem(proximas.length, "vencimento", "vencimentos")}, incluindo hoje`} icone={CalendarClock} cor="bg-amber-50 text-amber-800" />
-        <Indicador rotulo="Pago no período do extrato" valor={dinheiro(somar(historico.filter((i) => i.pagoEm)))}
-          detalhe={`${dataBr(dados.de)} a ${dataBr(dados.ate)}`} icone={CircleDollarSign} cor="bg-emerald-50 text-emerald-800" />
-      </div>
-      <nav className={painel + " flex flex-wrap gap-1.5 p-1.5"} aria-label="Financeiro do escritório">
-        {([["contas", "Contas a pagar", ClipboardList], ["extrato", "Extrato histórico", History]] as const).map(([id, rotulo, Icone]) => (
-          <button key={id} type="button" aria-pressed={aba === id} onClick={() => { setAba(id); setBusca(""); setCategoria(""); }}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${aba === id ? "bg-marca-suave text-marca-forte" : "text-tinta-suave hover:bg-fundo"}`}>
-            <Icone size={16} aria-hidden />{rotulo}
-          </button>
-        ))}
-      </nav>
-      <div className={painel + " grid gap-4 p-4 sm:p-5"}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-bold"><Receipt size={18} className="text-marca-forte" aria-hidden />{aba === "contas" ? "Vencimentos do escritório" : "Movimentações do período"}</h2>
-          {carregando && <span role="status" className="text-xs text-tinta-suave">Atualizando…</span>}
-        </div>
-        {aba === "extrato" && <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); setPeriodo(periodoForm); }}>
-          <Campo nome="De"><input className={campo} type="date" required max={periodoForm.ate || hoje} value={periodoForm.de} onChange={(e) => setPeriodoForm({ ...periodoForm, de: e.target.value })} /></Campo>
-          <Campo nome="Até"><input className={campo} type="date" required min={periodoForm.de} max={hoje} value={periodoForm.ate} onChange={(e) => setPeriodoForm({ ...periodoForm, ate: e.target.value })} /></Campo>
-          <button type="submit" className={botao} disabled={carregando}>Aplicar período</button>
-        </form>}
-        <div className="flex flex-wrap items-end gap-3">
-          <Campo nome="Buscar lançamento" classe="w-full sm:w-72"><span className="flex min-w-0 items-center gap-2 rounded-lg border border-hairline-forte bg-superficie px-3 focus-within:border-marca">
-            <Search size={15} className="shrink-0" aria-hidden />
-            <input type="search" className="min-h-10 w-full min-w-0 !border-0 !bg-transparent !px-0 text-sm !shadow-none !outline-none" placeholder="Descrição ou fornecedor" value={busca} onChange={(e) => setBusca(e.target.value)} />
-          </span></Campo>
-          <Campo nome="Categoria"><select className={campo} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
-            <option value="">Todas as categorias</option>{categorias.map((c) => <option key={c}>{c}</option>)}
-          </select></Campo>
-          {aba === "contas" && <Campo nome="Vencimento"><select className={campo} value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)}>
-            <option value="todas">Todos em aberto</option><option value="proximas">Próximos 30 dias</option><option value="vencidas">Vencidas</option>
-          </select></Campo>}
-        </div>
-      </div>
-      {aba === "extrato" && grupos.length > 0 && <section className={painel + " grid gap-3 p-4 sm:p-5"}>
-        <div className="flex flex-wrap justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-bold"><Tag size={17} className="text-marca-forte" aria-hidden /> Pagamentos por categoria</h2>
-          <p className="text-sm font-bold tabular-nums">{dinheiro(totalPago)}</p>
-        </div>
-        <dl className="grid gap-x-6 gap-y-3 lg:grid-cols-2">
-          {grupos.map(([nome, valor]) => <div key={nome} className="grid gap-1">
-            <div className="flex items-baseline justify-between gap-2 text-xs"><dt className="font-semibold">{nome}</dt><dd className="shrink-0 tabular-nums">{dinheiro(valor)}</dd></div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-marca-suave" aria-hidden><div className="h-full rounded-full bg-marca" style={{ width: `${valor / totalPago * 100}%` }} /></div>
-          </div>)}
-        </dl>
-      </section>}
-      <section aria-label={aba === "contas" ? "Lista de contas em aberto" : "Lista do extrato"} className={painel + " divide-y divide-hairline"}>
-        {!linhas.length && <div className="flex items-center gap-3 p-5 text-sm text-tinta-suave"><Receipt size={20} className="text-marca-forte" aria-hidden />
-          {aba === "contas" ? "Nenhuma conta em aberto neste recorte." : "Nenhuma movimentação no período e filtros selecionados."}</div>}
-        {linhas.map((item) => {
-          const status = situacaoDespesa(item, hoje);
-          const { icone: Icone, texto, classe } = situacoes[status];
-          return <article key={item.id} className="grid min-w-0 gap-3 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(104px,.6fr)_minmax(124px,.65fr)_auto] lg:items-center">
-            <div className="min-w-0">
-              <h3 className="break-words text-sm font-bold">{item.descricao}</h3>
-              <p className="mt-1 flex flex-wrap items-center gap-1.5 break-words text-xs text-tinta-suave"><Tag size={13} aria-hidden />{item.categoria}{item.fornecedor && ` · ${item.fornecedor}`}</p>
-              {(item.observacao || item.baixadoPor || item.canceladoPor) && <details className="mt-1 text-xs text-tinta-suave">
-                <summary className="cursor-pointer font-semibold text-marca-forte">Detalhes</summary>
-                {item.observacao && <p className="mt-1 whitespace-pre-wrap break-words">{item.observacao}</p>}
-                {item.baixadoPor && <p className="mt-1 break-words">Baixa registrada por {item.baixadoPor}</p>}
-                {item.canceladoPor && <p className="mt-1 break-words">Cancelada por {item.canceladoPor}</p>}
-              </details>}
-            </div>
-            <div><p className="text-xs text-tinta-suave">{item.pagoEm ? "Pagamento" : item.canceladoEm ? "Cancelamento" : "Vencimento"}</p>
-              <p className="text-sm font-semibold tabular-nums">{dataBr(aba === "extrato" ? dataExtrato(item) : item.vencimento)}</p>
-              {item.meioPagamento && <p className="text-xs text-tinta-suave">{item.meioPagamento}</p>}</div>
-            <div><p className="text-sm font-bold tabular-nums">{dinheiro(item.valorCentavos)}</p>
-              <span className={`mt-1 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold ${classe}`}><Icone size={13} aria-hidden />{texto}</span></div>
-            {aba === "contas" && <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-              <button type="button" className={botao} onClick={() => abrir({ acao: "pagar", item })}><Check size={15} className="text-emerald-700" aria-hidden /> Registrar pagamento</button>
-              <button type="button" className={botao} aria-label={`Editar ${item.descricao}`} title="Editar" onClick={() => abrir({ acao: "editar", item })}><Pencil size={15} aria-hidden /></button>
-              <button type="button" className={botao} aria-label={`Cancelar ${item.descricao}`} title="Cancelar conta" onClick={() => abrir({ acao: "cancelar", item })}><X size={15} aria-hidden /></button>
-            </div>}
-          </article>;
-        })}
-      </section>
-    </>}
     {!dados && carregando && <p role="status" className="text-sm text-tinta-suave">Consultando as contas do escritório…</p>}
-    {editor && <Modal aberto titulo={titulo} icone={editor.acao === "pagar" ? "CheckCircle2" : "FileText"} largura="md" onFechar={fechar}
-      rodape={<><button type="button" className={botao} disabled={ocupado} onClick={fechar}>Voltar</button>
-        <button type="submit" form="despesa-escritorio" className={principal} disabled={ocupado}>
-          {ocupado ? "Salvando…" : editor.acao === "pagar" ? "Confirmar pagamento" : editor.acao === "cancelar" ? "Confirmar cancelamento" : "Salvar conta"}
-        </button></>}>
-      <form id="despesa-escritorio" onSubmit={(e) => void salvar(e)}>
-        <fieldset disabled={ocupado} className="grid min-w-0 gap-3 sm:grid-cols-2">
-          {(editor.acao === "nova" || editor.acao === "editar") && <>
-            <Campo nome="Descrição"><input autoComplete="off" required name="descricao" maxLength={160} className={campo} defaultValue={alvo?.descricao} placeholder="Ex. Internet do escritório" /></Campo>
-            <Campo nome="Fornecedor (opcional)"><input name="fornecedor" maxLength={120} className={campo} defaultValue={alvo?.fornecedor ?? ""} /></Campo>
-            <Campo nome="Categoria"><input list="categorias-escritorio" name="categoria" required maxLength={80} className={campo} defaultValue={alvo?.categoria} placeholder="Escolha ou digite" /></Campo>
-            <datalist id="categorias-escritorio">{categorias.map((nome) => <option key={nome} value={nome} />)}</datalist>
-            <Campo nome="Valor (R$)"><input name="valor" required inputMode="decimal" className={campo} defaultValue={alvo ? (alvo.valorCentavos / 100).toFixed(2).replace(".", ",") : ""} placeholder="0,00" /></Campo>
-            <Campo nome="Vencimento"><input name="vencimento" type="date" required className={campo} defaultValue={alvo?.vencimento.slice(0, 10) ?? hoje} /></Campo>
-            <div className="sm:col-span-2"><Campo nome="Observação (opcional)"><textarea name="observacao" rows={3} maxLength={500} className={campo + " py-2"} defaultValue={alvo?.observacao ?? ""} /></Campo></div>
-          </>}
-          {(editor.acao === "pagar" || editor.acao === "cancelar") && <p className="rounded-lg bg-fundo p-3 text-sm font-semibold sm:col-span-2">{alvo?.descricao} · {dinheiro(alvo?.valorCentavos ?? 0)}</p>}
-          {editor.acao === "pagar" && <>
-            <Campo nome="Data do pagamento"><input name="pagoEm" type="date" max={hoje} required className={campo} defaultValue={hoje} /></Campo>
-            <Campo nome="Meio de pagamento"><select className={campo} name="meioPagamento" defaultValue="" required><option disabled value="">Selecione</option>{MEIOS_PAGAMENTO.map((opcao) => <option key={opcao}>{opcao}</option>)}</select></Campo>
-          </>}
-          {editor.acao === "cancelar" && <p className="text-sm text-tinta-suave sm:col-span-2">A conta sairá dos vencimentos e ficará no histórico como cancelada.</p>}
-          {erroForm && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800 sm:col-span-2" role="alert">{erroForm}</p>}
-        </fieldset>
-      </form>
-    </Modal>}
+    {dados && (acao?.tipo === "nova" || acao?.tipo === "editar" ?
+      <Lancamento item={acao.tipo === "editar" ? acao.item : undefined} hoje={dados.hoje} cadastros={dados.cadastros}
+        voltar={() => setAcao(null)} atualizar={atualizar} concluir={concluir} /> : <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav className={painel + " flex flex-wrap gap-1 p-1.5"} aria-label="Financeiro do escritório">
+          {abas.map(([id, rotulo, Icone]) => <button key={id} type="button" aria-pressed={aba === id} onClick={() => { setAba(id); setAviso(""); }}
+            className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${aba === id ? "bg-marca-suave text-marca-forte" : "text-tinta-suave hover:bg-fundo"}`}>
+            <Icone size={16} aria-hidden />{rotulo}
+          </button>)}
+        </nav>
+        <button type="button" className={principal} onClick={() => abrir({ tipo: "nova" })}><Plus size={17} aria-hidden /> Nova conta a pagar</button>
+      </div>
+      {aba === "visao" && <VisaoGeral hoje={dados.hoje} cadastros={dados.cadastros} revisao={revisao} />}
+      {aba === "cadastros" && <Cadastros dados={dados.cadastros} atualizar={atualizar} />}
+      {(aba === "contas" || aba === "extrato") && <Lista key={aba + (aba === "extrato" ? dados.de + dados.ate : "")}
+        dados={dados} extrato={aba === "extrato"} carregando={carregando} abrir={abrir}
+        periodo={{ de: dados.de, ate: dados.ate }} mudarPeriodo={(novo) => { setCarregando(true); setErro(""); setPeriodo(novo); }} />}
+      {acao && <Baixa acao={acao} dados={dados} fechar={() => setAcao(null)} concluir={concluir} />}
+    </>)}
   </div>;
 }
