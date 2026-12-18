@@ -5,10 +5,13 @@ import {
   FileMinus2, FilePlus2, Landmark, PackageOpen, Percent, Receipt, Repeat2, Ticket, Wallet,
   Zap, type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Modal } from "@/app/components/views/ui/tarefas/Modal";
 import { resumirLinhasMaster, type LinhaMaster } from "@/lib/master-competencia";
 import { REGIME_LABEL } from "@/lib/tarefa-etapas";
 import styles from "./master.module.css";
+
+type LinhaDetalhada = LinhaMaster & { competencia: string };
 
 export type Apuracao = { competencia: string; fechadoEm: string | null; linhas: LinhaMaster[] };
 export const painel = "min-w-0 rounded-[var(--cz-raio-cartao)] border border-hairline bg-superficie p-4 shadow-cz-1 sm:p-5";
@@ -86,15 +89,21 @@ function IconeMetrica({ icone: Icone, cor }: Pick<Metrica, "icone" | "cor">) {
   );
 }
 
-export function Indicadores({ apuracoes, temCatalogo, temContratos, onCatalogo, onContratos }: {
+export function Indicadores({ apuracoes, pagamentosPontuais, saldosPontuais, onCaixa, temCatalogo, temContratos, onCatalogo, onContratos }: {
+  pagamentosPontuais: { recebidoNoPeriodo: number; pendente: number };
+  saldosPontuais: Map<string, number>;
+  onCaixa: () => void;
   apuracoes: Apuracao[]; temCatalogo: boolean; temContratos: boolean; onCatalogo: () => void; onContratos: () => void;
 }) {
-  const linhas = apuracoes.flatMap((mes) => mes.linhas);
+  const [detalhe, setDetalhe] = useState<{ titulo: string; itens: LinhaDetalhada[]; mostrarSaldo?: boolean } | null>(null);
+  const linhas = apuracoes.flatMap((mes) => mes.linhas.map((linha) => ({ ...linha, competencia: mes.competencia })));
+  const pendentes = linhas.filter((linha) => linha.tipo === "PONTUAL" && (saldosPontuais.get(linha.contratoId) ?? 0) > 0);
+  const abrirDetalhe = (titulo: string, itens: LinhaDetalhada[]) => setDetalhe({ titulo, itens });
   const totais = resumirLinhasMaster(linhas);
   const historico = apuracoes.map((mes) => ({ ...mes, totais: resumirLinhasMaster(mes.linhas) }));
   const ultimo = apuracoes.at(-1);
   const ativos = ultimo?.linhas.filter((l) => l.tipo === "RECORRENTE") ?? [];
-  const novos = apuracoes.reduce((total, mes) => total + mes.linhas.filter((l) => l.inicio === mes.competencia).length, 0);
+  const novos = apuracoes.reduce((total, mes) => total + mes.linhas.filter((l) => l.tipo === "RECORRENTE" && l.inicio === mes.competencia).length, 0);
   const encerrados = apuracoes.reduce((total, mes) => total + mes.linhas.filter((l) => l.tipo === "RECORRENTE" && l.fim === mes.competencia).length, 0);
   const resultadoCor: Metrica["cor"] = totais.resultado < 0 ? "vermelho" : "verde";
   const financeiro: Metrica[] = [
@@ -143,6 +152,27 @@ export function Indicadores({ apuracoes, temCatalogo, temContratos, onCatalogo, 
             {item.nota && <p className="mt-1 text-[11px] leading-snug text-tinta-suave">{item.nota}</p>}
           </article>
         ))}
+      </section>
+
+      <section className={painel + " grid gap-3"} aria-label="Cobrança dos serviços pontuais">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <TituloSecao icone={Receipt} titulo="Cobrança dos serviços pontuais" descricao="Serviços do recorte. O saldo considera pagamentos e estornos até a competência final." />
+          <button type="button" onClick={onCaixa} className="inline-flex items-center gap-1 text-xs font-bold text-marca-forte hover:underline">Abrir caixa pontual <ArrowRight size={14} aria-hidden /></button>
+        </div>
+        <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {([["Valor acordado", totais.pontual], ["Recebido líquido no período", pagamentosPontuais.recebidoNoPeriodo], ["Saldo no fim do período", pagamentosPontuais.pendente]] as const).map(([rotulo, valor]) => (
+            <div key={rotulo} className={"min-w-0 rounded-[var(--cz-raio)] border p-3 " + (rotulo === "Saldo no fim do período" ? "border-marca-borda bg-marca-suave" : "border-hairline bg-fundo")}>
+              <dt className="text-xs font-semibold text-tinta-suave">{rotulo}</dt><dd className="mt-1 break-words text-sm font-bold tabular-nums text-tinta">
+                {rotulo === "Saldo no fim do período" && pendentes.length ? (
+                  <button type="button" aria-label={"Ver lançamentos com saldo pendente de " + dinheiro(valor)} className="inline-flex items-center gap-1 text-marca-forte hover:underline"
+                    onClick={() => setDetalhe({ titulo: "Serviços com saldo pendente", itens: pendentes, mostrarSaldo: true })}>
+                    {dinheiro(valor)} <ArrowRight size={14} aria-hidden />
+                  </button>
+                ) : dinheiro(valor)}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
@@ -262,11 +292,25 @@ export function Indicadores({ apuracoes, temCatalogo, temContratos, onCatalogo, 
         </section>
       </div>
 
-      <div className="grid min-w-0 gap-4 xl:grid-cols-3">
-        <Demonstrativo titulo="Por regime tributário" icone={Landmark} linhas={linhas} agrupar={(l) => REGIME_LABEL[l.regime] ?? l.regime} />
-        <Demonstrativo titulo="Por plano" icone={Banknote} linhas={linhas.filter((l) => l.categoria === "PLANO")} agrupar={(l) => l.nome} />
-        <Demonstrativo titulo="Por serviço ou produto" icone={PackageOpen} linhas={linhas.filter((l) => l.categoria !== "PLANO")} agrupar={(l) => l.nome} />
-      </div>
+      <section className="grid min-w-0 gap-3" aria-label="Detalhamento de resultados">
+        <div><h2 className="text-sm font-bold text-tinta">Detalhamento de resultados</h2>
+          <p className="mt-1 text-xs text-tinta-suave">Faturamento, custos e margem para cada grupo do recorte.</p></div>
+        <div className="grid min-w-0 gap-3 lg:grid-cols-2 2xl:grid-cols-4">
+          <Demonstrativo titulo="Por grupo" icone={Building2} linhas={linhas} agrupar={(l) => l.grupo || "Sem grupo"} onDetalhar={abrirDetalhe} />
+          <Demonstrativo titulo="Por regime tributário" icone={Landmark} linhas={linhas} agrupar={(l) => REGIME_LABEL[l.regime] ?? l.regime} onDetalhar={abrirDetalhe} />
+          <Demonstrativo titulo="Por plano" icone={Banknote} linhas={linhas.filter((l) => l.categoria === "PLANO")} agrupar={(l) => l.nome} onDetalhar={abrirDetalhe} />
+          <Demonstrativo titulo="Por serviço ou produto" icone={PackageOpen} linhas={linhas.filter((l) => l.categoria !== "PLANO")} agrupar={(l) => l.nome} onDetalhar={abrirDetalhe} />
+        </div>
+      </section>
+      {detalhe && <Modal aberto titulo={detalhe.titulo} largura="2xl" onFechar={() => setDetalhe(null)}>
+        <Tabela colunas={["Competência", "Empresa", "Lançamento", "Valor", detalhe.mostrarSaldo ? "Saldo" : "Custo"]}>
+          {detalhe.itens.map((item) => <tr key={item.competencia + item.contratoId}>
+            <Celula>{competenciaBR(item.competencia)}</Celula><Celula>{item.empresa}</Celula><Celula>{item.nome}</Celula>
+            <Celula className="whitespace-nowrap">{dinheiro(item.venda)}</Celula>
+            <Celula className="whitespace-nowrap font-semibold">{dinheiro(detalhe.mostrarSaldo ? saldosPontuais.get(item.contratoId) ?? 0 : item.custo)}</Celula>
+          </tr>)}
+        </Tabela>
+      </Modal>}
     </>
   );
 }
@@ -290,10 +334,11 @@ function ComposicaoItem({ icone: Icone, rotulo, valor, participacao }: {
   );
 }
 
-function Demonstrativo({ titulo, icone, linhas, agrupar }: {
-  titulo: string; icone: LucideIcon; linhas: LinhaMaster[]; agrupar: (l: LinhaMaster) => string;
+function Demonstrativo({ titulo, icone, linhas, agrupar, onDetalhar }: {
+  titulo: string; icone: LucideIcon; linhas: LinhaDetalhada[]; agrupar: (l: LinhaMaster) => string;
+  onDetalhar: (titulo: string, itens: LinhaDetalhada[]) => void;
 }) {
-  const grupos = new Map<string, LinhaMaster[]>();
+  const grupos = new Map<string, LinhaDetalhada[]>();
   for (const linha of linhas) {
     const chave = agrupar(linha);
     const grupo = grupos.get(chave);
@@ -309,22 +354,28 @@ function Demonstrativo({ titulo, icone, linhas, agrupar }: {
       {!ordenados.length ? (
         <p className="py-2 text-xs text-tinta-suave">Nenhum lançamento neste recorte.</p>
       ) : (
-        <Tabela colunas={["Grupo", "Faturamento", "Custo", "Resultado", "Margem"]}>
+        <ul className="divide-y divide-hairline rounded-[var(--cz-raio)] border border-hairline">
           {ordenados.map(([nome, itens]) => {
             const r = resumirLinhasMaster(itens);
             return (
-              <tr key={nome}>
-                <Celula className="font-semibold">{nome}</Celula>
-                <Celula className="tabular-nums">{dinheiro(r.faturamento)}</Celula>
-                <Celula className="tabular-nums text-tinta-suave">{dinheiro(r.custo)}</Celula>
-                <Celula className={`font-semibold tabular-nums ${r.resultado < 0 ? "text-rose-700" : "text-emerald-700"}`}>
-                  {dinheiro(r.resultado)}
-                </Celula>
-                <Celula className="tabular-nums">{percent.format(r.margem)}</Celula>
-              </tr>
+              <li key={nome} className="grid gap-2 p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <h3 className="min-w-0 break-words text-sm font-semibold">
+                    <button type="button" className="inline-flex items-center gap-1 text-left text-marca-forte hover:underline" onClick={() => onDetalhar(nome, itens)}>
+                      {nome}<ArrowRight size={13} className="shrink-0" aria-hidden />
+                    </button>
+                  </h3>
+                  <span className="text-sm font-bold tabular-nums text-tinta">{dinheiro(r.faturamento)}</span>
+                </div>
+                <dl className="grid grid-cols-3 gap-1.5 border-t border-hairline pt-2 text-[11px] tabular-nums">
+                  <div><dt className="text-tinta-suave">Custo</dt><dd className="break-words">{dinheiro(r.custo)}</dd></div>
+                  <div><dt className="text-tinta-suave">Resultado</dt><dd className={"break-words font-semibold " + (r.resultado < 0 ? "text-rose-700" : "text-emerald-700")}>{dinheiro(r.resultado)}</dd></div>
+                  <div><dt className="text-tinta-suave">Margem</dt><dd className="font-semibold">{percent.format(r.margem)}</dd></div>
+                </dl>
+              </li>
             );
           })}
-        </Tabela>
+        </ul>
       )}
     </section>
   );

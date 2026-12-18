@@ -8,6 +8,7 @@ export type LinhaMaster = {
   empresa: string;
   cnpj: string | null;
   regime: string;
+  grupo?: string | null;
   ofertaId: string;
   nome: string;
   categoria: string;
@@ -17,6 +18,39 @@ export type LinhaMaster = {
   venda: number;
   custo: number;
 };
+
+export type PagamentoPontual = {
+  id: string; data: string; valor: number; autor: string;
+  estornadoEm: string | null; estornadoPor: string | null; motivoEstorno: string | null;
+};
+
+const calendarioSP = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" });
+export const diaEstorno = (instante: string) => calendarioSP.format(new Date(instante));
+
+export function resumirPagamentosPontuais(venda: number, pagamentos: PagamentoPontual[], de?: string, ate?: string) {
+  let pago = 0;
+  let recebidoNoPeriodo = 0;
+  for (const pagamento of pagamentos) {
+    const mes = pagamento.data.slice(0, 7);
+    if (ate && mes > ate) continue;
+    pago += pagamento.valor;
+    if (!de || mes >= de) recebidoNoPeriodo += pagamento.valor;
+    if (pagamento.estornadoEm) {
+      const mesEstorno = diaEstorno(pagamento.estornadoEm).slice(0, 7);
+      if (!ate || mesEstorno <= ate) {
+        pago -= pagamento.valor;
+        if (!de || mesEstorno >= de) recebidoNoPeriodo -= pagamento.valor;
+      }
+    }
+  }
+  return { pago, recebidoNoPeriodo, pendente: venda - pago };
+}
+
+export function situacaoVencimento(pendente: number, vencimento: string | null, hoje: string): "quitado" | "semVencimento" | "vencido" | "aVencer" {
+  if (pendente <= 0) return "quitado";
+  if (!vencimento) return "semVencimento";
+  return vencimento.slice(0, 10) < hoje ? "vencido" : "aVencer";
+}
 
 export function ehCompetencia(valor: unknown): valor is string {
   return typeof valor === "string" && /^(?:19\d{2}|20\d{2}|21\d{2})-(0[1-9]|1[0-2])$/.test(valor);

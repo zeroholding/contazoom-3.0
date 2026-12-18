@@ -1172,11 +1172,34 @@ model MasterContrato {
   empresa     Empresa @relation(fields: [empresaId], references: [id], onDelete: Restrict)
   oferta      MasterOferta @relation(fields: [ofertaId], references: [id], onDelete: Restrict)
   revisoes    MasterContratoRevisao[]
+  dataServico DateTime? @map("data_servico") @db.Date
+  vencimento  DateTime? @db.Date
+  excluidoEm  DateTime? @map("excluido_em")
+  excluidoPor String?   @map("excluido_por")
+  pagamentos  MasterPontualPagamento[]
 
   @@index([empresaId])
   @@index([ofertaId])
   @@index([inicio])
   @@map("master_contrato")
+}
+
+model MasterPontualPagamento {
+  id         String @id
+  contratoId String @map("contrato_id")
+  data       DateTime @db.Date
+  valor      Int
+  autor      String
+  criadoEm   DateTime @default(now()) @map("criado_em")
+  estornadoEm   DateTime? @map("estornado_em")
+  estornadoPor  String? @map("estornado_por")
+  motivoEstorno String? @map("motivo_estorno")
+  contrato   MasterContrato @relation(fields: [contratoId], references: [id], onDelete: Restrict)
+
+  @@index([contratoId, data])
+  @@index([data])
+  @@index([estornadoEm])
+  @@map("master_pontual_pagamento")
 }
 
 model MasterContratoRevisao {
