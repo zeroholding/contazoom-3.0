@@ -27,6 +27,7 @@ import {
   validarPayloadEmpresa,
 } from "@/lib/empresa";
 import { formatarCep, formatarCpf } from "@/lib/documento";
+import { validarContatoEmpresa } from "@/lib/empresa-contato";
 import {
   PLANOS_INTERNOS_VALIDOS,
   REGIMES_VALIDOS,
@@ -45,6 +46,9 @@ const CAMPOS_LISTA = {
   grupo: true,
   razaoSocial: true,
   nomeFantasia: true,
+  whatsapp: true,
+  emailContato: true,
+  codigoCliente: true,
   regime: true,
   planoInterno: true,
   situacao: true,
@@ -179,9 +183,11 @@ export async function GET(req: NextRequest) {
         { nomeFantasia: { contains: busca, mode: "insensitive" } },
         { grupo: { contains: busca, mode: "insensitive" } },
         { socioAdmNome: { contains: busca, mode: "insensitive" } },
+        { emailContato: { contains: busca, mode: "insensitive" } },
         ...(digitosBusca
           ? [
               { cnpj: { contains: digitosBusca } },
+              { codigoCliente: { equals: digitosBusca } },
               // Busca por CPF do sócio: é assim que se acha o grupo de um dono
               // quando ninguém lembra a razão social de cada empresa dele.
               ...(digitosBusca.length >= 6
@@ -268,6 +274,17 @@ export async function POST(req: NextRequest) {
       );
     }
     const dados = payload.dados;
+    const contato = validarContatoEmpresa({
+      whatsapp: corpo.whatsapp,
+      emailContato: corpo.emailContato,
+      codigoCliente: corpo.codigoCliente,
+    });
+    if (!contato.ok) {
+      return NextResponse.json(
+        { error: contato.erro, campo: contato.campo },
+        { status: 400 }
+      );
+    }
 
     const inexistentes = await usuariosInexistentes([
       dados.userId,
@@ -312,6 +329,7 @@ export async function POST(req: NextRequest) {
     const empresa = await prisma.$transaction(async (tx) => {
       const criada = await tx.empresa.create({
         data: {
+          ...contato.dados,
           cnpj: cnpj.digitos,
           grupo: dados.grupo,
           razaoSocial: dados.razaoSocial,
@@ -337,7 +355,7 @@ export async function POST(req: NextRequest) {
           responsavelId: dados.responsavelId,
           observacoes: dados.observacoes,
         },
-        select: CAMPOS_LISTA,
+        select: { ...CAMPOS_LISTA, whatsapp: true, emailContato: true, codigoCliente: true },
       });
 
       await tx.empresaRegimeHistorico.create({

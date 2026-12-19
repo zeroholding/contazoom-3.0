@@ -1028,6 +1028,10 @@ model Empresa {
   municipio       String?
   inicioAtividade DateTime? @map("inicio_atividade")
 
+  whatsapp      String?
+  emailContato  String? @map("email_contato")
+  codigoCliente String? @map("codigo_cliente")
+
   /// Grupo econômico / grupo do cliente. Várias empresas do mesmo dono.
   ///
   /// Texto livre e não tabela própria: o escritório pediu "NOME DO GRUPO" como

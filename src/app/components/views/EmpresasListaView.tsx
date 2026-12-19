@@ -87,6 +87,8 @@ import {
   REGIME_LABEL,
 } from "@/lib/tarefa-etapas";
 import { somenteDigitos } from "@/lib/documento";
+import { validarContatoEmpresa, type ContatoEmpresa } from "@/lib/empresa-contato";
+import { CamposContatoEmpresa } from "./ui/tarefas/CamposContatoEmpresa";
 import { useSessao } from "@/hooks/useSessao";
 
 /* -------------------------------------------------------------------------- */
@@ -208,7 +210,7 @@ function temFiltro(filtros: Filtros): boolean {
  * guarda 14 dígitos de CNPJ, 11 de CPF e 8 de CEP; enviar formatado quebraria a
  * unicidade do CNPJ — o mesmo número com e sem ponto viraria duas empresas.
  */
-type Formulario = {
+type Formulario = ContatoEmpresa & {
   grupo: string;
   razaoSocial: string;
   cnpj: string;
@@ -230,6 +232,9 @@ type Formulario = {
 
 function formularioVazio(): Formulario {
   return {
+    whatsapp: "",
+    emailContato: "",
+    codigoCliente: "",
     grupo: "",
     razaoSocial: "",
     cnpj: "",
@@ -627,9 +632,17 @@ function Conteudo() {
       return;
     }
 
+    const contato = validarContatoEmpresa(form);
+    if (!contato.ok) {
+      setCampoInvalido(contato.campo);
+      setErroForm(contato.erro);
+      return;
+    }
+
     setEnviando(true);
     try {
       const resposta = await apiPost<RespostaCriacao>("/api/empresas", {
+        ...contato.dados,
         // Só os dígitos: ver a nota 3 do topo do arquivo. Vazio vai como
         // `undefined` para a rota tratar como "não informado", não como "".
         cnpj: cnpjDigitos || undefined,
@@ -1250,6 +1263,10 @@ function Conteudo() {
                 onChange={(e) => editar({ inscricaoEstadual: e.target.value })}
               />
             </div>
+          </BlocoForm>
+
+          <BlocoForm icone="Contact" titulo="Contato e código do cliente">
+            <CamposContatoEmpresa valores={form} editar={editar} erroDoCampo={erroDe} />
           </BlocoForm>
 
           {/* -------------------------- Endereço --------------------------- */}

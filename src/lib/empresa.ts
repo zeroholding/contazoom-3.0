@@ -342,17 +342,6 @@ function inscricao(valor: unknown): string | null {
   return limpo ? limpo : null;
 }
 
-/*
- * Telefone NÃO tem campo no cadastro de empresa.
- *
- * O escritório listou dez campos e escreveu "ter somente estes campos para
- * inserir". Telefone do responsável operacional seria útil, mas acrescentar
- * campo que ninguém pediu é o que faz formulário virar formulário longo. A
- * máscara e a validação de telefone existem em `src/lib/documento.ts` e estão
- * testadas; quando o campo for pedido, é uma linha aqui e um `EntradaDocumento`
- * na tela.
- */
-
 function validarTributoLocal(valor: unknown): ResultadoValidacao<string> {
   const tributo = texto(valor);
   if (!tributo) return { ok: true, dados: TRIBUTO_LOCAL.AMBOS };

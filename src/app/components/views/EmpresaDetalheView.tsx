@@ -71,7 +71,9 @@ import {
   SeloStatus,
 } from "@/app/components/views/ui/tarefas/Selos";
 import Icone from "@/app/components/views/ui/tarefas/Icone";
-import { somenteDigitos } from "@/lib/documento";
+import { formatarTelefone, somenteDigitos } from "@/lib/documento";
+import { validarContatoEmpresa, type ContatoEmpresa } from "@/lib/empresa-contato";
+import { CamposContatoEmpresa } from "./ui/tarefas/CamposContatoEmpresa";
 import {
   ORGAO_EXTERNO_LABEL,
   PLANO_INTERNO,
@@ -206,7 +208,7 @@ function diaSeguinte(valor: string | null | undefined): string {
 /*                              Formulário edição                             */
 /* -------------------------------------------------------------------------- */
 
-type FormEdicao = {
+type FormEdicao = ContatoEmpresa & {
   cnpj: string;
   grupo: string;
   razaoSocial: string;
@@ -231,6 +233,9 @@ type FormEdicao = {
 
 function formDe(empresa: EmpresaDetalhe): FormEdicao {
   return {
+    whatsapp: formatarTelefone(empresa.whatsapp),
+    emailContato: empresa.emailContato ?? "",
+    codigoCliente: empresa.codigoCliente ?? "",
     cnpj: empresa.cnpjFormatado ?? "",
     grupo: empresa.grupo ?? "",
     razaoSocial: empresa.razaoSocial,
@@ -424,7 +429,17 @@ export default function EmpresaDetalheView({ id }: { id: string }) {
 
     // Só as chaves que mudaram. `null` limpa, chave ausente mantém — é a
     // diferença que a rota usa para não apagar campo que ninguém tocou.
+    const contato = validarContatoEmpresa(form);
+    if (!contato.ok) {
+      setCampoEdicao(contato.campo);
+      setErroEdicao(contato.erro);
+      return;
+    }
+
     const payload: Record<string, unknown> = {};
+    if (contato.dados.whatsapp !== empresa.whatsapp) payload.whatsapp = contato.dados.whatsapp;
+    if (contato.dados.emailContato !== empresa.emailContato) payload.emailContato = contato.dados.emailContato;
+    if (contato.dados.codigoCliente !== empresa.codigoCliente) payload.codigoCliente = contato.dados.codigoCliente;
 
     /**
      * CNPJ só entra no payload quando a empresa AINDA NÃO TEM.
@@ -845,6 +860,11 @@ export default function EmpresaDetalheView({ id }: { id: string }) {
           <Dado rotulo="Plano interno ContaZoom">
             <SeloPlanoInterno plano={empresa.planoInterno} />
           </Dado>
+          <Dado rotulo="WhatsApp">{formatarTelefone(empresa.whatsapp) || "—"}</Dado>
+          <Dado rotulo="E-mail">
+            <span className="break-all">{empresa.emailContato ?? "—"}</span>
+          </Dado>
+          <Dado rotulo="Código numérico do cliente">{empresa.codigoCliente ?? "—"}</Dado>
           <Dado rotulo="Regime vigente">
             <SeloRegime regime={empresa.regime} completo />
           </Dado>
@@ -1329,6 +1349,10 @@ export default function EmpresaDetalheView({ id }: { id: string }) {
                   onChange={(e) => editar({ inscricaoEstadual: e.target.value })}
                 />
               </div>
+            </BlocoForm>
+
+            <BlocoForm icone="Contact" titulo="Contato e código do cliente">
+              <CamposContatoEmpresa valores={form} editar={editar} erroDoCampo={erroDoCampo} />
             </BlocoForm>
 
             {/* -------------------------- Endereço ------------------------ */}

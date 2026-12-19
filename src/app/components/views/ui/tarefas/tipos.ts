@@ -106,6 +106,9 @@ export type EmpresaDetalhe = {
   grupo: string | null;
   razaoSocial: string;
   nomeFantasia: string | null;
+  whatsapp: string | null;
+  emailContato: string | null;
+  codigoCliente: string | null;
   regime: string;
   planoInterno: string;
   inscricaoMunicipal: string | null;

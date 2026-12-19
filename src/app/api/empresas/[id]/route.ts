@@ -27,6 +27,7 @@ import {
   validarAtualizacaoEmpresa,
 } from "@/lib/empresa";
 import { formatarCep, formatarCpf } from "@/lib/documento";
+import { validarContatoEmpresa } from "@/lib/empresa-contato";
 import {
   apagarArquivosDeAnexos,
   confirmacaoConfere,
@@ -163,7 +164,7 @@ export async function PATCH(
 
     const existente = await prisma.empresa.findUnique({
       where: { id },
-      select: { id: true, cnpj: true, planoInterno: true },
+      select: { id: true, cnpj: true, planoInterno: true, whatsapp: true, emailContato: true, codigoCliente: true },
     });
     if (!existente) {
       return NextResponse.json(
@@ -182,7 +183,35 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    const dados = atualizacao.dados;
+    const alterouContato =
+      "whatsapp" in corpo || "emailContato" in corpo || "codigoCliente" in corpo;
+    let dadosContato: Partial<{
+      whatsapp: string;
+      emailContato: string;
+      codigoCliente: string | null;
+    }> = {};
+    if (alterouContato) {
+      const contato = validarContatoEmpresa({
+        whatsapp: "whatsapp" in corpo ? corpo.whatsapp : existente.whatsapp,
+        emailContato: "emailContato" in corpo ? corpo.emailContato : existente.emailContato,
+        codigoCliente: "codigoCliente" in corpo ? corpo.codigoCliente : existente.codigoCliente,
+      });
+      if (!contato.ok) {
+        return NextResponse.json(
+          { error: contato.erro, campo: contato.campo },
+          { status: 400 }
+        );
+      }
+      dadosContato = {
+        ...("whatsapp" in corpo && { whatsapp: contato.dados.whatsapp }),
+        ...("emailContato" in corpo && { emailContato: contato.dados.emailContato }),
+        ...("codigoCliente" in corpo && { codigoCliente: contato.dados.codigoCliente }),
+      };
+    }
+    const dados = {
+      ...atualizacao.dados,
+      ...dadosContato,
+    };
 
     if (Object.keys(dados).length === 0) {
       return NextResponse.json(
@@ -265,6 +294,9 @@ export async function PATCH(
         grupo: true,
         razaoSocial: true,
         nomeFantasia: true,
+        whatsapp: true,
+        emailContato: true,
+        codigoCliente: true,
         regime: true,
         planoInterno: true,
         situacao: true,
